@@ -1,6 +1,6 @@
 # Caller for the shared Python CI. Copy to .github/workflows/ci.yml.
 # Pin `uses:` and `tooling-ref` to the same reviewed commit SHA of datacrew-space/ci-workflows
-# (replace both 2e9a4b38f8898869f069320f338199cbe8bff567 placeholders). A bump is then one reviewed change per repository.
+# (change both together when you bump). A bump is then one reviewed change per repository.
 name: CI
 
 on:

@@ -12,7 +12,6 @@ tooling, and a small Claude Code plugin. It stacks on `agent-baseline` and does 
   building (its design systems, client records, its API). `agent-baseline` and `infra-baseline` keep their own
   layers. Do not copy their content here. Existing design skills are used as they are.
 - Name no client, product, person or host in prose, code or fixtures, so the repo can be made public later.
-  The identity-provider host and project slug in the review caller are workflow config and are the one exception.
 - Design tooling moves in from diesel only after its tickets have merged there. Until then diesel is the source.
 
 ## Rules for this repo
@@ -26,7 +25,9 @@ tooling, and a small Claude Code plugin. It stacks on `agent-baseline` and does 
   byte-identical copy of the upstream file. Do not edit it here.
 - Keep line endings LF (`.gitattributes`). Never skip hooks.
 - The review caller stays off until `CLAUDE_REVIEW_ENABLED` is set. Setting repository secrets and variables is
-  a human step.
+  a human step: the owner sets the repository variables `INFISICAL_DOMAIN`, `INFISICAL_PROJECT_SLUG` and
+  `CLAUDE_REVIEW_ENABLED` and the secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, as described in
+  `docs/onboarding.md` of the `ci-workflows` repository. No workflow holds a literal host or slug.
 
 ## Checks
 
