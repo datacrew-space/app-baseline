@@ -1,2 +1,40 @@
 # app-baseline
-App layer for DataCrew agents: scaffolds, design-system tooling and CI callers for application repos, stacked on agent-baseline
+
+The shared layer for application repos. `agent-baseline` holds what every agent needs and
+`infra-baseline` holds the homelab layer; app-baseline holds what every app repo needs.
+
+It is laid out like `agent-baseline`:
+
+| Path | Holds |
+|---|---|
+| `.claude-plugin/` | The Claude Code plugin manifest. No skills yet. |
+| `skills/`, `rules/` | Plugin content, only what is specific to building apps this way. |
+| `scripts/`, `tests/` | Python 3.13 with uv: helper scripts and their tests. |
+| `scaffold/` | Files an app repo copies. |
+| `packages/` | Installable code. |
+| `.github/workflows/` | This repo's own CI: callers of `datacrew-space/ci-workflows`, pinned to one commit, and a `ci-ok` gate. |
+
+## Boundaries
+
+- **comfyui-server** keeps use-case-agnostic image work.
+- **diesel** keeps what is specific to the agency's website building: its design systems, client records and its API.
+- **agent-baseline** keeps what every agent needs. app-baseline may assume it is installed.
+- **infra-baseline** keeps the homelab layer. app-baseline does not depend on it.
+- **app-baseline** holds what any app repo needs, and names no client, product, person or host.
+
+## Develop
+
+```
+uv sync
+uv run pytest
+uvx pre-commit run --all-files
+```
+
+## CI
+
+`.github/workflows/ci.yml` calls the shared Python CI of `datacrew-space/ci-workflows` and ends in one
+`ci-ok` gate job, the only check branch protection should require. `claude-code-review.yml` calls the
+shared review loop and stays off until the repository variable `CLAUDE_REVIEW_ENABLED` is `true`.
+Both pin `ci-workflows` to one commit, in `uses:` and in `tooling-ref`. Bump the two together in a
+reviewed pull request. No workflow logic is written here that belongs in `ci-workflows`.
+Runners come from the repository variable `CI_RUNS_ON` (JSON) and default to `ubuntu-latest`.
