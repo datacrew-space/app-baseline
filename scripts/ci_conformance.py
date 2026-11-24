@@ -4,11 +4,17 @@
 list means the callers conform. What it requires, compared with the scaffold:
 
 - every workflow file the scaffold has exists under `.github/workflows/`;
-- every `uses:` of `datacrew-space/ci-workflows` and every `tooling-ref` in the checkout names one and the
-  same 40-character commit (a branch or tag is drift, and so are two different commits);
-- each caller job passes the inputs the shared workflow cannot run without (see REQUIRED_INPUTS), and the
-  review caller passes both Infisical secrets;
-- `ci.yml` has a `ci-ok` job that runs `if: always()` and needs every other job.
+- every job-level and step-level `uses:` of `datacrew-space/ci-workflows` (owner and repository compared
+  without regard to case) and every `tooling-ref` in the checkout names one and the same 40-character commit
+  (a branch or tag is drift, and so are two different commits); the check does not compare that commit with
+  the scaffold's, so a repo consistently on an older commit conforms;
+- each caller job passes the inputs this repo requires of it (see REQUIRED_INPUTS), and the review caller
+  passes both Infisical secrets, by name or with `secrets: inherit`;
+- `ci.yml` has a `ci-ok` job that runs exactly `if: always()`, needs every other job, and has a step that
+  fails on `failure` and `cancelled` over `needs.*.result`, so no hand-kept result list can fall behind
+  `needs`.
+
+A workflow file that is empty or has no `uses:` of ci-workflows is skipped; one that is not YAML raises.
 """
 
 import argparse
@@ -24,7 +30,9 @@ SCAFFOLD_DIR = Path(__file__).resolve().parents[1] / "scaffold" / "app"
 WORKFLOWS = Path(".github") / "workflows"
 GATE_FILE = "ci.yml"
 GATE_JOB = "ci-ok"
-USES = re.compile(r"^datacrew-space/ci-workflows/\.github/workflows/([\w.-]+)@(\S+)$")
+USES = re.compile(r"^datacrew-space/ci-workflows/(\S+?)@(\S+)$", re.IGNORECASE)
+WORKFLOW_PATH = ".github/workflows/"
+ALWAYS = re.compile(r"^(?:\$\{\{\s*always\(\)\s*\}\}|always\(\))$")
 SHA = re.compile(r"[0-9a-f]{40}")
 REQUIRED_INPUTS = {
     "python-ci.yml": ("tooling-ref",),
@@ -56,6 +64,8 @@ def _load(path: Path, display: str) -> dict:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (yaml.YAMLError, UnicodeDecodeError) as error:
         raise WorkflowParseError(f"{display} cannot be parsed: {error}") from error
+    if data is None:
+        return {}
     if not isinstance(data, dict):
         raise WorkflowParseError(f"{display} is not a YAML mapping")
     return data
@@ -73,8 +83,13 @@ def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
     if gate is None:
         return [Drift(display, f"no `{GATE_JOB}` job")]
     drift: list[Drift] = []
-    if "always()" not in str(gate.get("if", "")):
-        drift.append(Drift(display, f"`{GATE_JOB}` does not run `if: always()`"))
+    if not ALWAYS.fullmatch(str(gate.get("if", "")).strip()):
+        drift.append(Drift(display, f"`{GATE_JOB}` does not run exactly `if: always()`"))
+    conditions = [str(step.get("if", "")) for step in gate.get("steps") or [] if isinstance(step, dict)]
+    if not any("needs.*.result" in c and "'failure'" in c and "'cancelled'" in c for c in conditions):
+        drift.append(
+            Drift(display, f"`{GATE_JOB}` has no step that fails on `failure` and `cancelled` over `needs.*.result`")
+        )
     needs = gate.get("needs") or []
     needed = {needs} if isinstance(needs, str) else set(needs)
     missing = sorted(set(jobs) - {GATE_JOB} - needed)
@@ -83,26 +98,40 @@ def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
     return drift
 
 
+def _note_pin(pins: dict[str, set[tuple[str, str]]], display: str, ref: str, kind: str) -> None:
+    pins.setdefault(ref, set()).add((display, kind))
+
+
+def _check_steps(display: str, job: dict, pins: dict[str, set[tuple[str, str]]]) -> None:
+    for step in job.get("steps") or []:
+        match = USES.match(str(step.get("uses", ""))) if isinstance(step, dict) else None
+        if match is not None:
+            _note_pin(pins, display, match.group(2), "uses")
+
+
 def _check_job(display: str, name: str, job: dict, pins: dict[str, set[tuple[str, str]]]) -> list[Drift]:
+    _check_steps(display, job, pins)
     match = USES.match(str(job.get("uses", "")))
     if match is None:
         return []
-    target, ref = match.groups()
-    pins.setdefault(ref, set()).add((display, "uses"))
+    path, ref = match.groups()
+    target = path.lower().removeprefix(WORKFLOW_PATH)
+    _note_pin(pins, display, ref, "uses")
     inputs = job.get("with") or {}
     secrets = job.get("secrets") or {}
     if "tooling-ref" in inputs:
-        pins.setdefault(str(inputs["tooling-ref"]), set()).add((display, "tooling-ref"))
+        _note_pin(pins, display, str(inputs["tooling-ref"]), "tooling-ref")
     drift = [
         Drift(display, f"job `{name}` calls {target} without input `{key}`")
         for key in REQUIRED_INPUTS.get(target, ())
         if key not in inputs
     ]
-    drift += [
-        Drift(display, f"job `{name}` calls {target} without secret `{key}`")
-        for key in REQUIRED_SECRETS.get(target, ())
-        if key not in secrets
-    ]
+    if secrets != "inherit":
+        drift += [
+            Drift(display, f"job `{name}` calls {target} without secret `{key}`")
+            for key in REQUIRED_SECRETS.get(target, ())
+            if key not in secrets
+        ]
     return drift
 
 

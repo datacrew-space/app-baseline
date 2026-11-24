@@ -109,6 +109,97 @@ def test_gate_without_always_is_named(instance):
     assert any("always()" in d.difference for d in check(instance))
 
 
+@pytest.mark.parametrize("condition", ["${{ !always() }}", "always() && false", "${{ always() && vars.X }}"])
+def test_gate_with_negated_or_compound_always_is_named(instance, condition):
+    _edit(instance, "ci.yml", "    if: always()", f"    if: {condition}")
+    assert any("always()" in d.difference for d in check(instance))
+
+
+def test_gate_with_a_hand_kept_results_list_is_named(instance):
+    text = _wf(instance, "ci.yml").read_text(encoding="utf-8")
+    start = text.index("    steps:", text.index("  ci-ok:"))
+    legacy = (
+        "    steps:\n"
+        "      - name: legacy\n"
+        "        env:\n"
+        "          RESULTS: |\n"
+        "            python=${{ needs.python.result }}\n"
+        '        run: echo "$RESULTS"\n'
+    )
+    _wf(instance, "ci.yml").write_text(text[:start] + legacy, encoding="utf-8", newline="\n")
+    drift = check(instance)
+    assert any("failure" in d.difference and "cancelled" in d.difference for d in drift)
+
+
+def test_gate_that_does_not_fail_on_cancelled_is_named(instance):
+    _edit(instance, "ci.yml", " || contains(needs.*.result, 'cancelled')", "")
+    assert any("cancelled" in d.difference for d in check(instance))
+
+
+def test_differently_cased_owner_cannot_bypass_the_pin_check(instance):
+    review = _wf(instance, "claude-code-review.yml").read_text(encoding="utf-8")
+    sha = SHA.search(review).group(1)
+    _edit(instance, "claude-code-review.yml", "datacrew-space/ci-workflows/", "DataCrew-Space/CI-Workflows/")
+    _edit(instance, "claude-code-review.yml", f"tooling-ref: {sha}", "tooling-ref: main")
+    assert any(d.difference.startswith("tooling-ref `main`") for d in check(instance))
+
+
+def test_differently_cased_owner_cannot_bypass_the_input_check(instance):
+    review = _wf(instance, "claude-code-review.yml").read_text(encoding="utf-8")
+    line = next(line for line in review.splitlines() if line.strip().startswith("infisical-domain:"))
+    _edit(instance, "claude-code-review.yml", "datacrew-space/ci-workflows/", "DataCrew-Space/ci-workflows/")
+    _edit(instance, "claude-code-review.yml", line + "\n", "")
+    assert any("infisical-domain" in d.difference for d in check(instance))
+
+
+def test_step_level_use_of_a_ci_workflows_action_is_pin_checked(instance):
+    _wf(instance, "other.yml").write_text(
+        "on: push\n"
+        "jobs:\n"
+        "  x:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    steps:\n"
+        "      - uses: datacrew-space/ci-workflows/.github/actions/thing@main\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    drift = check(instance)
+    assert [(d.file, d.difference.startswith("uses `main`")) for d in drift] == [(".github/workflows/other.yml", True)]
+
+
+def test_secrets_inherit_passes_the_required_secrets(instance):
+    path = _wf(instance, "claude-code-review.yml")
+    text = path.read_text(encoding="utf-8")
+    start = text.index("    secrets:")
+    path.write_text(text[:start] + "    secrets: inherit\n", encoding="utf-8", newline="\n")
+    assert check(instance) == []
+
+
+def test_missing_secret_is_still_named(instance):
+    _edit(instance, "claude-code-review.yml", "      INFISICAL_CLIENT_ID:", "      OTHER_ID:")
+    assert any("INFISICAL_CLIENT_ID" in d.difference for d in check(instance))
+
+
+@pytest.mark.parametrize("content", ["", "# nothing here\n"])
+def test_empty_unrelated_workflow_is_skipped(instance, content):
+    _wf(instance, "other.yml").write_text(content, encoding="utf-8", newline="\n")
+    assert check(instance) == []
+
+
+def test_empty_gate_file_is_reported_not_raised(instance):
+    _wf(instance, "ci.yml").write_text("", encoding="utf-8", newline="\n")
+    assert [d.difference for d in check(instance)] == ["no `ci-ok` job"]
+
+
+def test_caller_files_come_from_the_given_scaffold_dir(tmp_path):
+    scaffold = tmp_path / "scaffold" / ".github" / "workflows"
+    scaffold.mkdir(parents=True)
+    (scaffold / "extra.yml").write_text("on: push\njobs: {}\n", encoding="utf-8")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert [d.file for d in check(repo, tmp_path / "scaffold")] == [".github/workflows/extra.yml"]
+
+
 def test_missing_required_input_is_named(instance):
     review = _wf(instance, "claude-code-review.yml").read_text(encoding="utf-8")
     line = next(line for line in review.splitlines() if line.strip().startswith("infisical-domain:"))

@@ -47,11 +47,20 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 ## What the check requires
 
 - Every workflow file the scaffold has exists (`ci.yml`, `claude-code-review.yml`).
-- Every `uses:` of `ci-workflows` and every `tooling-ref` is one and the same 40-character commit. A branch
-  or tag is drift, and so are two different commits.
-- Each caller passes the inputs its shared workflow cannot run without (`tooling-ref`, and for the review
-  loop `infisical-domain`, `infisical-project-slug` and the two `INFISICAL_CLIENT_*` secrets).
-- `ci.yml` has a `ci-ok` job that runs `if: always()` and lists every other job in `needs`.
+- Every `uses:` of `ci-workflows` (job level or step level; owner and repository are compared without regard
+  to case) and every `tooling-ref` is one and the same 40-character commit. A branch or tag is drift, and so
+  are two different commits. The check enforces one consistent pin within the repo. It does not compare that
+  commit with the scaffold's, so a repo consistently on an older commit conforms; bump it as described below.
+- Each caller passes the inputs this repo requires of it. Requiring `tooling-ref` is this repo's policy, so
+  the tooling is pinned with the workflow (the shared Python workflow itself defaults it to empty). The inputs are
+  `tooling-ref`, and for the review loop
+  `infisical-domain`, `infisical-project-slug` and the two `INFISICAL_CLIENT_*` secrets, named or passed with
+  `secrets: inherit`).
+- `ci.yml` has a `ci-ok` job that runs exactly `if: always()`, lists every other job in `needs`, and has a step
+  that fails on `failure` and `cancelled` results over `needs.*.result`. There is no hand-kept result list, so
+  a job added to `needs` is gated without a second edit. A skipped job does not fail the gate.
+- A workflow file that is empty or does not use `ci-workflows` is skipped. A file that is not YAML makes the
+  check exit 2.
 
 ## Where this differs from the ci-workflows onboarding
 
