@@ -32,6 +32,7 @@ GATE_FILE = "ci.yml"
 GATE_JOB = "ci-ok"
 USES = re.compile(r"^datacrew-space/ci-workflows/(\S+?)@(\S+)$", re.IGNORECASE)
 WORKFLOW_PATH = ".github/workflows/"
+INHERIT = "inherit"  # the value of `secrets:` that passes every secret of the caller
 ALWAYS = re.compile(r"^(?:\$\{\{\s*always\(\)\s*\}\}|always\(\))$")
 SHA = re.compile(r"[0-9a-f]{40}")
 REQUIRED_INPUTS = {
@@ -126,7 +127,7 @@ def _check_job(display: str, name: str, job: dict, pins: dict[str, set[tuple[str
         for key in REQUIRED_INPUTS.get(target, ())
         if key not in inputs
     ]
-    if secrets != "inherit":
+    if secrets != INHERIT:
         drift += [
             Drift(display, f"job `{name}` calls {target} without secret `{key}`")
             for key in REQUIRED_SECRETS.get(target, ())
