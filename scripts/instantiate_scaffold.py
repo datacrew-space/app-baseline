@@ -1,7 +1,8 @@
 """Copy `scaffold/app/` into a new directory, keeping only the blocks of the chosen variants.
 
 A scaffold file marks a block with `# scaffold:begin:<variant>` and `# scaffold:end:<variant>` on lines
-of their own. A block is kept when its variant is chosen; the marker lines are always dropped.
+of their own; any other comment that starts with `# scaffold` raises. A block is kept when its variant is
+chosen; the marker lines are always dropped.
 The variants are `python` and `node`; at least one must be chosen.
 """
 
@@ -12,7 +13,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 SCAFFOLD_DIR = Path(__file__).resolve().parents[1] / "scaffold" / "app"
-MARKER = re.compile(r"^\s*# scaffold:(begin|end):(\w+)\s*$")
+MARKER = re.compile(r"^\s*#\s*scaffold:(begin|end):(\w+)\s*$")
+MARKER_LIKE = re.compile(r"^\s*#\s*scaffold")
 VARIANTS = ("python", "node")
 
 
@@ -28,6 +30,10 @@ class DestinationNotEmptyError(ScaffoldError):
     """The destination exists and holds files; the scaffold never overwrites."""
 
 
+class DestinationNotADirectoryError(ScaffoldError):
+    """The destination exists and is not a directory."""
+
+
 class ScaffoldMarkerError(ScaffoldError):
     """A scaffold file has an unknown, unbalanced or nested marker."""
 
@@ -38,6 +44,8 @@ def _render(text: str, chosen: set[str], name: str) -> str:
     for number, line in enumerate(text.splitlines(keepends=True), start=1):
         marker = MARKER.match(line)
         if marker is None:
+            if MARKER_LIKE.match(line):
+                raise ScaffoldMarkerError(f"{name}:{number}: malformed scaffold marker {line.strip()!r}")
             if open_variant is None or open_variant in chosen:
                 kept.append(line)
             continue
@@ -63,6 +71,8 @@ def instantiate(dest: Path, *, python: bool, node: bool, scaffold_dir: Path = SC
     if not chosen:
         raise NoVariantError("choose at least one variant: python, node")
     dest = Path(dest)
+    if dest.exists() and not dest.is_dir():
+        raise DestinationNotADirectoryError(f"{dest} exists and is not a directory")
     if dest.exists() and any(dest.iterdir()):
         raise DestinationNotEmptyError(f"{dest} is not empty")
     written: list[Path] = []
