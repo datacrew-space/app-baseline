@@ -50,23 +50,19 @@ def test_no_tracked_text_file_names_an_infisical_host():
         assert not host.search(text), f"{name} names an Infisical host"
 
 
-def _run_gate(result: str) -> int:
+def test_gate_step_fails_when_reached_and_is_reached_only_on_failure_or_cancel():
     gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
-    step = gate["steps"][0]
-    results = step["env"]["RESULTS"].replace("${{ needs.python.result }}", result)
-    return subprocess.run(
+    (step,) = gate["steps"]
+    for result in ("failure", "cancelled"):
+        assert f"contains(needs.*.result, '{result}')" in step["if"]
+    assert "skipped" not in step["if"]
+    reached = subprocess.run(
         ["bash", "-c", step["run"]],
-        env={"RESULTS": results, "PATH": os.environ["PATH"]},
+        env={"NEEDS": "{}", "PATH": os.environ["PATH"]},
         capture_output=True,
         text=True,
-    ).returncode
-
-
-def test_gate_script_fails_on_failure_and_cancelled_and_passes_otherwise():
-    assert _run_gate("failure") == 1
-    assert _run_gate("cancelled") == 1
-    assert _run_gate("success") == 0
-    assert _run_gate("skipped") == 0
+    )
+    assert reached.returncode == 1
 
 
 def test_scaffold_carries_the_same_pin_as_this_repo():

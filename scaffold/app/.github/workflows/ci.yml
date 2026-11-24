@@ -47,6 +47,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
+          # `lts/*` moves with each Node release. To pin, replace it with
+          # `node-version-file: .nvmrc` (or `package.json`, which reads `engines.node`) once the repo has one.
           node-version: lts/*
       - run: npm ci
       - run: npm run lint
@@ -72,23 +74,12 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
+      # No hand-kept list: this reads every job in `needs`, so a job you add there is gated automatically.
+      # `failure` and `cancelled` fail the gate; `skipped` (a job skipped on purpose) does not.
       - name: Fail if any needed job failed or was cancelled
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         env:
-          # One line per needed job: add `<name>=<result>` here when you add a job to `needs`.
-          RESULTS: |
-            # scaffold:begin:python
-            python=${{ needs.python.result }}
-            # scaffold:end:python
-            # scaffold:begin:node
-            node=${{ needs.node.result }}
-            # scaffold:end:node
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          failed=""
-          while IFS='=' read -r job result; do
-            case "$result" in failure|cancelled) failed="$failed $job($result)" ;; esac
-          done <<<"$RESULTS"
-          if [ -n "$failed" ]; then
-            echo "::error::Not green:${failed}"
-            exit 1
-          fi
-          echo "All needed jobs passed."
+          echo "::error::A needed job did not pass. Results: $NEEDS"
+          exit 1
