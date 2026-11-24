@@ -53,9 +53,8 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
   commit with the scaffold's, so a repo consistently on an older commit conforms; bump it as described below.
 - Each caller passes the inputs this repo requires of it. Requiring `tooling-ref` is this repo's policy, so
   the tooling is pinned with the workflow (the shared Python workflow itself defaults it to empty). The inputs are
-  `tooling-ref`, and for the review loop
-  `infisical-domain`, `infisical-project-slug` and the two `INFISICAL_CLIENT_*` secrets, named or passed with
-  `secrets: inherit`).
+  `tooling-ref` and, for the review loop, `infisical-domain`, `infisical-project-slug` and the two
+  `INFISICAL_CLIENT_*` secrets (named, or passed with `secrets: inherit`).
 - `ci.yml` has a `ci-ok` job that runs exactly `if: always()`, lists every other job in `needs`, and has a step
   that fails on `failure` and `cancelled` results over `needs.*.result`. There is no hand-kept result list, so
   a job added to `needs` is gated without a second edit. A skipped job does not fail the gate.
