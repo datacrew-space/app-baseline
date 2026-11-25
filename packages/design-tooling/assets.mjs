@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { isMain } from "./is-main.mjs";
 import { parseArgs } from "node:util";
 import { PNG } from "pngjs";
 import { ComfyuiImageService, DEFAULT_TIMEOUT_MS, KEY_VARIABLE } from "./image-service/comfyui.mjs";
@@ -270,6 +270,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main();
 }

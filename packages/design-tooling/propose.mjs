@@ -12,7 +12,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
-import { pathToFileURL, fileURLToPath } from "node:url";
+import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 import { parseArgs } from "node:util";
 
 export class CaptureFormatError extends Error {
@@ -783,7 +784,7 @@ async function main() {
   console.error(`Wrote ${result.out} and ${result.evidenceOut} (${Object.keys(result.evidence.tokens).length} filled, ${result.evidence.unfilled.length} unfilled)`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     // A named error is a refusal the message explains. Anything else is a bug: keep its stack.
     console.error(NAMED.some((type) => error instanceof type) ? `${error.name}: ${error.message}` : (error.stack ?? String(error)));

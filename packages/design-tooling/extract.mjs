@@ -13,6 +13,7 @@
 // --fixture opens a local HTML file in a throwaway Chrome, for tests.
 
 import { pathToFileURL } from "node:url";
+import { isMain } from "./is-main.mjs";
 import { resolve } from "node:path";
 import { existsSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -329,7 +330,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(`${error.name}: ${error.message}`);
     process.exit(1);

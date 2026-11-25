@@ -5,7 +5,7 @@
 //   node compare.mjs <a.json> <b.json> [--format text|json] [--out file] [--fail-on-difference]
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { isMain } from "./is-main.mjs";
 import { parseArgs } from "node:util";
 
 export class InvalidCapture extends Error {
@@ -253,4 +253,4 @@ function main() {
   if (values["fail-on-difference"] && !report.identical) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMain(import.meta.url)) main();
