@@ -1,0 +1,8 @@
+{
+  "name": "app-baseline",
+  "version": "0.1.0",
+  "description": "The shared layer for application repos: scaffolds, design tooling and CI callers. Stacks on agent-baseline.",
+  "author": {"name": "datacrew-space"},
+  "repository": "https://github.com/datacrew-space/app-baseline",
+  "keywords": ["scaffold", "ci", "app"]
+}
