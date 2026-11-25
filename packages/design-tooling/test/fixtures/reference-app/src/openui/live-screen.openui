@@ -1,0 +1,5 @@
+root = Screen("A rainy Sunday afternoon", [feature, stations, tracks, note], "Sunday", "Something calm to start with, then a few things to try after.")
+feature = Feature("window-seat", "Start here")
+stations = Section("Then try a station", StationGrid(["slow-morning", "music-box", "desk-hours"]), "Stay in")
+tracks = Section("Or pick a track", TrackList(["thoughtness", "merfolk-music-box", "free-to-use-7", "free-to-use-8"]), "A few tracks")
+note = Section("Why these", Note("Soft and slow", "These picks are gentle and easy to leave on while the rain keeps going."))

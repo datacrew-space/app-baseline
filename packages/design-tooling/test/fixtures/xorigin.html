@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: cross-origin stylesheet</title>
+    <link rel="stylesheet" href="__OTHER_ORIGIN__/ext.css" />
+    <style>
+      body { margin: 0; }
+      .own { width: 40px; height: 40px; background: rgb(5, 5, 5); transition: opacity 0.4s ease; }
+      @keyframes own-spin { to { opacity: 0.5; } }
+    </style>
+  </head>
+  <body>
+    <div class="own"></div>
+    <div class="ext"></div>
+  </body>
+</html>

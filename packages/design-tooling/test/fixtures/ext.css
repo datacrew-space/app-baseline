@@ -1,0 +1,2 @@
+.ext { width: 40px; height: 40px; background: rgb(6, 6, 6); animation: ext-wobble 1s ease-in-out infinite; }
+@keyframes ext-wobble { to { opacity: 0.2; } }

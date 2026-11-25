@@ -1,0 +1,692 @@
+{
+  "schema": "diesel.design-capture/1",
+  "capturedAt": "2026-11-23T17:42:03.895Z",
+  "page": {
+    "origin": "http://127.0.0.1:5199",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    }
+  },
+  "coverage": {
+    "elementsVisited": 175,
+    "elementCap": 6000,
+    "capReached": false,
+    "unreadableSheets": 0,
+    "customPropertiesWithheld": 0
+  },
+  "colors": {
+    "background": [
+      {
+        "value": "rgb(251, 248, 244)",
+        "weight": 1296000
+      },
+      {
+        "value": "rgb(255, 255, 255)",
+        "weight": 1090740
+      },
+      {
+        "value": "rgb(234, 217, 194)",
+        "weight": 35584
+      },
+      {
+        "value": "rgb(221, 213, 234)",
+        "weight": 33280
+      },
+      {
+        "value": "rgb(210, 224, 234)",
+        "weight": 33280
+      },
+      {
+        "value": "rgb(241, 213, 216)",
+        "weight": 33280
+      },
+      {
+        "value": "rgb(211, 223, 208)",
+        "weight": 33280
+      },
+      {
+        "value": "rgb(185, 120, 138)",
+        "weight": 9600
+      },
+      {
+        "value": "rgb(243, 238, 231)",
+        "weight": 8600
+      }
+    ],
+    "text": [
+      {
+        "value": "rgb(123, 118, 111)",
+        "weight": 401
+      },
+      {
+        "value": "rgb(43, 42, 40)",
+        "weight": 198
+      }
+    ],
+    "border": [
+      {
+        "value": "rgb(232, 225, 216)",
+        "weight": 7
+      },
+      {
+        "value": "rgb(185, 120, 138)",
+        "weight": 6
+      }
+    ]
+  },
+  "typography": {
+    "families": [
+      {
+        "value": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "weight": 541
+      },
+      {
+        "value": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+        "weight": 58
+      }
+    ],
+    "styles": [
+      {
+        "family": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "size": "13px",
+        "weight": "400",
+        "lineHeight": "19.5px",
+        "letterSpacing": "normal",
+        "textTransform": "none",
+        "textWeight": 288
+      },
+      {
+        "family": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "size": "15px",
+        "weight": "600",
+        "lineHeight": "22.5px",
+        "letterSpacing": "normal",
+        "textTransform": "none",
+        "textWeight": 140
+      },
+      {
+        "family": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "size": "15px",
+        "weight": "400",
+        "lineHeight": "22.5px",
+        "letterSpacing": "normal",
+        "textTransform": "none",
+        "textWeight": 95
+      },
+      {
+        "family": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+        "size": "28px",
+        "weight": "300",
+        "lineHeight": "30.8px",
+        "letterSpacing": "normal",
+        "textTransform": "none",
+        "textWeight": 29
+      },
+      {
+        "family": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+        "size": "40px",
+        "weight": "300",
+        "lineHeight": "44px",
+        "letterSpacing": "normal",
+        "textTransform": "none",
+        "textWeight": 29
+      },
+      {
+        "family": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "size": "11px",
+        "weight": "600",
+        "lineHeight": "16.5px",
+        "letterSpacing": "1.54px",
+        "textTransform": "uppercase",
+        "textWeight": 10
+      },
+      {
+        "family": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "size": "11px",
+        "weight": "400",
+        "lineHeight": "16.5px",
+        "letterSpacing": "normal",
+        "textTransform": "none",
+        "textWeight": 8
+      }
+    ]
+  },
+  "spacing": [
+    {
+      "value": "12px",
+      "weight": 83
+    },
+    {
+      "value": "8px",
+      "weight": 55
+    },
+    {
+      "value": "16px",
+      "weight": 21
+    },
+    {
+      "value": "4px",
+      "weight": 12
+    },
+    {
+      "value": "32px",
+      "weight": 6
+    },
+    {
+      "value": "48px",
+      "weight": 6
+    },
+    {
+      "value": "24px",
+      "weight": 5
+    }
+  ],
+  "radius": [
+    {
+      "value": "999px",
+      "weight": 15
+    },
+    {
+      "value": "20px",
+      "weight": 11
+    },
+    {
+      "value": "14px",
+      "weight": 11
+    }
+  ],
+  "shadow": [
+    {
+      "value": "rgba(43, 42, 40, 0.04) 0px 1px 2px 0px, rgba(43, 42, 40, 0.06) 0px 8px 24px 0px",
+      "weight": 5
+    }
+  ],
+  "customProperties": {
+    "--ds-color-surface": "#fbf8f4",
+    "--ds-color-surface-raised": "#ffffff",
+    "--ds-color-surface-sunken": "#f3eee7",
+    "--ds-color-ink": "#2b2a28",
+    "--ds-color-ink-muted": "#7b766f",
+    "--ds-color-line": "#e8e1d8",
+    "--ds-color-accent": "#b9788a",
+    "--ds-color-on-accent": "#ffffff",
+    "--ds-color-focus": "var(--ds-color-accent)",
+    "--ds-color-tone-blush": "#f1d5d8",
+    "--ds-color-tone-sage": "#d3dfd0",
+    "--ds-color-tone-sky": "#d2e0ea",
+    "--ds-color-tone-sand": "#ead9c2",
+    "--ds-color-tone-lilac": "#ddd5ea",
+    "--ds-font-family-display": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+    "--ds-font-family-body": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+    "--ds-font-size-label": "0.6875rem",
+    "--ds-font-size-small": "0.8125rem",
+    "--ds-font-size-body": "0.9375rem",
+    "--ds-font-size-heading": "1.25rem",
+    "--ds-font-size-title": "1.75rem",
+    "--ds-font-size-display": "2.5rem",
+    "--ds-font-weight-regular": "400",
+    "--ds-font-weight-medium": "600",
+    "--ds-font-weight-display": "300",
+    "--ds-font-tracking-label": "0.14em",
+    "--ds-font-leading-body": "1.5",
+    "--ds-font-leading-display": "1.1",
+    "--ds-space-1": "4px",
+    "--ds-space-2": "8px",
+    "--ds-space-3": "12px",
+    "--ds-space-4": "16px",
+    "--ds-space-6": "24px",
+    "--ds-space-8": "32px",
+    "--ds-space-12": "48px",
+    "--ds-radius-control": "999px",
+    "--ds-radius-card": "20px",
+    "--ds-radius-art": "14px",
+    "--ds-border-hairline": "1px",
+    "--ds-border-focus": "2px",
+    "--ds-shadow-raised": "0 1px 2px rgba(43, 42, 40, 0.04), 0 8px 24px rgba(43, 42, 40, 0.06)",
+    "--ds-size-sidebar": "248px",
+    "--ds-size-player": "88px",
+    "--ds-size-card-min": "176px",
+    "--ds-size-content-max": "1120px",
+    "--ds-size-control": "40px",
+    "--ds-size-control-large": "56px",
+    "--ds-size-icon": "20px",
+    "--ds-size-icon-stroke": "1.75",
+    "--ds-size-art-thumb": "48px",
+    "--ds-size-art-hero": "320px",
+    "--ds-size-slider-track": "4px",
+    "--ds-size-slider-thumb": "14px",
+    "--ds-size-breakpoint-narrow": "720px",
+    "--ds-motion-quick": "140ms",
+    "--ds-motion-ease": "cubic-bezier(0.2, 0, 0, 1)",
+    "--ds-motion-press-scale": "0.96",
+    "--ds-motion-lift": "-2px",
+    "--ds-opacity-disabled": "0.45"
+  },
+  "components": {
+    "button": [
+      {
+        "tag": "button",
+        "role": null,
+        "box": {
+          "width": 40,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(185, 120, 138)",
+          "border": "1px solid rgb(185, 120, 138)",
+          "borderRadius": "999px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "600",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "button",
+        "role": null,
+        "box": {
+          "width": 40,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(185, 120, 138)",
+          "border": "1px solid rgb(185, 120, 138)",
+          "borderRadius": "999px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "600",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "button",
+        "role": null,
+        "box": {
+          "width": 40,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(185, 120, 138)",
+          "border": "1px solid rgb(185, 120, 138)",
+          "borderRadius": "999px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "600",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "button",
+        "role": null,
+        "box": {
+          "width": 40,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(185, 120, 138)",
+          "border": "1px solid rgb(185, 120, 138)",
+          "borderRadius": "999px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "600",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "button",
+        "role": null,
+        "box": {
+          "width": 40,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(185, 120, 138)",
+          "border": "1px solid rgb(185, 120, 138)",
+          "borderRadius": "999px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "600",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "button",
+        "role": null,
+        "box": {
+          "width": 1044,
+          "height": 72
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(43, 42, 40)",
+          "borderRadius": "0px",
+          "padding": "12px 16px 12px 16px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "400",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      }
+    ],
+    "link": [
+      {
+        "tag": "a",
+        "role": null,
+        "box": {
+          "width": 215,
+          "height": 31
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(43, 42, 40)",
+          "borderRadius": "0px",
+          "padding": "0px 12px 0px 12px",
+          "fontFamily": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+          "fontSize": "28px",
+          "fontWeight": "300",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "a",
+        "role": null,
+        "box": {
+          "width": 215,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgb(243, 238, 231)",
+          "border": "0px none rgb(43, 42, 40)",
+          "borderRadius": "999px",
+          "padding": "0px 12px 0px 12px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "600",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "a",
+        "role": null,
+        "box": {
+          "width": 215,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(123, 118, 111)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(123, 118, 111)",
+          "borderRadius": "999px",
+          "padding": "0px 12px 0px 12px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "400",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "a",
+        "role": null,
+        "box": {
+          "width": 215,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(123, 118, 111)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(123, 118, 111)",
+          "borderRadius": "999px",
+          "padding": "0px 12px 0px 12px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "400",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "a",
+        "role": null,
+        "box": {
+          "width": 215,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(123, 118, 111)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(123, 118, 111)",
+          "borderRadius": "999px",
+          "padding": "0px 12px 0px 12px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "400",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "a",
+        "role": null,
+        "box": {
+          "width": 215,
+          "height": 40
+        },
+        "style": {
+          "color": "rgb(123, 118, 111)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(123, 118, 111)",
+          "borderRadius": "999px",
+          "padding": "0px 12px 0px 12px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "400",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      }
+    ],
+    "input": [
+      {
+        "tag": "input",
+        "role": null,
+        "box": {
+          "width": 603,
+          "height": 14
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgba(118, 118, 118, 0.3)",
+          "borderRadius": "0px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "400",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "input",
+        "role": null,
+        "box": {
+          "width": 176,
+          "height": 14
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(43, 42, 40)",
+          "borderRadius": "0px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Nunito Sans Variable\", \"Nunito Sans\", \"Segoe UI\", system-ui, sans-serif",
+          "fontSize": "15px",
+          "fontWeight": "400",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      }
+    ],
+    "heading": [
+      {
+        "tag": "h1",
+        "role": null,
+        "box": {
+          "width": 1096,
+          "height": 44
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(43, 42, 40)",
+          "borderRadius": "0px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+          "fontSize": "40px",
+          "fontWeight": "300",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "h2",
+        "role": null,
+        "box": {
+          "width": 1096,
+          "height": 31
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(43, 42, 40)",
+          "borderRadius": "0px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+          "fontSize": "28px",
+          "fontWeight": "300",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      },
+      {
+        "tag": "h2",
+        "role": null,
+        "box": {
+          "width": 1096,
+          "height": 31
+        },
+        "style": {
+          "color": "rgb(43, 42, 40)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px none rgb(43, 42, 40)",
+          "borderRadius": "0px",
+          "padding": "0px 0px 0px 0px",
+          "fontFamily": "\"Cormorant Garamond\", \"Iowan Old Style\", Georgia, serif",
+          "fontSize": "28px",
+          "fontWeight": "300",
+          "letterSpacing": "normal",
+          "textTransform": "none",
+          "boxShadow": "none"
+        }
+      }
+    ],
+    "image": []
+  },
+  "landmarks": [
+    {
+      "tag": "nav",
+      "role": null,
+      "position": "static",
+      "display": "grid",
+      "flexDirection": null,
+      "gridTemplateColumns": "215px",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "width": 0.172,
+        "height": 0.381
+      }
+    },
+    {
+      "tag": "main",
+      "role": null,
+      "position": "static",
+      "display": "block",
+      "flexDirection": null,
+      "gridTemplateColumns": null,
+      "box": {
+        "x": 0.172,
+        "y": 0,
+        "width": 0.828,
+        "height": 0.902
+      }
+    },
+    {
+      "tag": "header",
+      "role": null,
+      "position": "static",
+      "display": "flex",
+      "flexDirection": "row",
+      "gridTemplateColumns": null,
+      "box": {
+        "x": 0.206,
+        "y": 0.053,
+        "width": 0.761,
+        "height": 0.11
+      }
+    },
+    {
+      "tag": "footer",
+      "role": null,
+      "position": "static",
+      "display": "grid",
+      "flexDirection": null,
+      "gridTemplateColumns": "336px 672px 336px",
+      "box": {
+        "x": 0,
+        "y": 0.902,
+        "width": 1,
+        "height": 0.098
+      }
+    }
+  ]
+}
