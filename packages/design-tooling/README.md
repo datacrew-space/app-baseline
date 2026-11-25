@@ -26,3 +26,5 @@ npm test
 
 `test/install.test.mjs` packs the package, installs the tarball into a temporary app and runs each command.
 The capture tests drive a real Chrome; use a free port, never a dev server's.
+
+The `diesel.*` schema ids and the `diesel-capture` object group are frozen wire formats that existing capture files carry. If they are ever renamed, readers must accept both the old and the new ids.

@@ -1,4 +1,4 @@
-// Capture additions (diesel#97): interaction states, viewports, motion, unreadable sheets.
+// Capture additions: interaction states, viewports, motion, unreadable sheets.
 // Every page here is a local fixture, opened as a file or served from 127.0.0.1 on a port the
 // operating system picks and the test closes. Nothing reaches the network.
 import { test, before, after } from "node:test";

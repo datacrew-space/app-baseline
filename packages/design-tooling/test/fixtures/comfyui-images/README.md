@@ -1,4 +1,4 @@
-Recorded shapes from jaewilson07/comfyui-server `origin/main`, read 2026-11-23, never from a live call.
+Recorded shapes from the image service (`origin/main` of its repository), read 2026-11-23, never from a live call.
 
 - `generate-request-fields.json`: the field names of `GenerateImageRequest`
   (`src/comfyui_server/server/capabilities/images/models.py`). `description` and

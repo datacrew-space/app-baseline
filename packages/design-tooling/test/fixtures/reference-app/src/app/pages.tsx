@@ -9,7 +9,7 @@ import { href, navigate, replaceRoute } from "./router";
 export function HomePage() {
   return (
     <>
-      <PageHeader eyebrow="Soft Radio" title="Something gentle to listen to" lead="Five small stations built from six openly licensed recordings." />
+      <PageHeader eyebrow="Reference App" title="Something gentle to listen to" lead="Five small stations built from six openly licensed recordings." />
       <Section title="Stations">
         <StationCards stationIds={STATION_IDS} label="Stations" />
       </Section>

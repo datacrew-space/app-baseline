@@ -1,6 +1,6 @@
 // The comfyui-server adapter of the image-service port, over HTTP.
 //
-// Shapes are those of jaewilson07/comfyui-server `origin/main`
+// Shapes are those of the image service (`origin/main` of its repository)
 // (src/comfyui_server/server/capabilities/images/{models,routes}.py), recorded in
 // test/fixtures/comfyui-images/. The route chain, because `POST /generate` answers with stored
 // outputs but no image id:

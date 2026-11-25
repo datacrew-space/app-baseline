@@ -29,7 +29,7 @@ jobs:
       tooling-ref: 2e9a4b38f8898869f069320f338199cbe8bff567
 
   # Add repository-specific jobs here and list them in `needs` below.
-  # The design tooling package's own tests, including the real-browser ones (Chrome is on the runner image).
+  # The design tooling package's own tests, including the real-browser ones (Chrome is on the runner image), so the job needs Chrome on the runner.
   design-tooling:
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15

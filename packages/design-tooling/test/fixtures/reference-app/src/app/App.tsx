@@ -38,7 +38,7 @@ export function App() {
     <AppShell
       navigation={
         <Navigation
-          brand="Soft Radio"
+          brand="Reference App"
           brandHref={href.home}
           items={DESTINATIONS.map(({ route: name, ...item }) => ({ ...item, current: name === route.name || (name === "home" && route.name === "station") }))}
         />

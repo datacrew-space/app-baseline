@@ -33,7 +33,7 @@ export function GeneratedScreen({ source }: { source: string }) {
   if (!verdict.ok) {
     return (
       <Notice title="This screen was not shown" tone="problem">
-        <Prose>It asks for things the Soft Radio library does not allow.</Prose>
+        <Prose>It asks for things the Reference App library does not allow.</Prose>
         {verdict.problems.map((problem) => (
           <Prose key={problem}>{problem}</Prose>
         ))}
@@ -53,7 +53,7 @@ export function GeneratedPage({ sample }: { sample: string }) {
     <Stack>
       <GeneratedScreen source={chosen.source} />
       <Section title="Where this came from" eyebrow="OpenUI">
-        <Prose>The screen above is OpenUI Lang, checked against the Soft Radio library and then rendered with it. {chosen.origin}</Prose>
+        <Prose>The screen above is OpenUI Lang, checked against the Reference App library and then rendered with it. {chosen.origin}</Prose>
         <Prose>
           See also{" "}
           {LINKS.filter((link) => link.sample !== sample).map((link, index) => (

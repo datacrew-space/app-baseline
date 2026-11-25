@@ -51,7 +51,7 @@ test("captures the open tab and leaves it where it was", async () => {
 });
 
 test("fails by name when no open tab matches, and does not open one", async () => {
-  await assert.rejects(captureFromCdp(endpoint, { tab: "pandora.com" }), TabNotFound);
+  await assert.rejects(captureFromCdp(endpoint, { tab: "no-such-tab.invalid" }), TabNotFound);
   const pages = browser.contexts().flatMap((context) => context.pages());
   assert.equal(pages.length, 1, "no tab was opened");
 });

@@ -96,7 +96,7 @@ whole to a sibling name, then renamed).
 
 ## The comfyui-server adapter
 
-Shapes are from jaewilson07/comfyui-server `origin/main` and are recorded in
+Shapes are from the image service (`origin/main` of its repository) and are recorded in
 `tools/test/fixtures/comfyui-images/`. Each image takes four requests:
 
 1. `POST /api/v1/capabilities/images/generate` with `prompt`, `negative_prompt`, `width`,
