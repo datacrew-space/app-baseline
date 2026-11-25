@@ -18,7 +18,8 @@ tooling, and a small Claude Code plugin. It stacks on `agent-baseline` and does 
 
 - CI is callers of `datacrew-space/ci-workflows` plus one `ci-ok` gate. Do not write workflow logic here that
   belongs in `ci-workflows`. Pin every `uses:` and every `tooling-ref` to the same 40-character commit and bump
-  them together (`tests/test_ci_callers.py` enforces it).
+  them together (`scripts/ci_conformance.py` enforces it, and `tests/test_ci_callers.py` runs it on this repo).
+  `scaffold/app/` carries the same pin; bump it with the repo's own callers.
 - Python 3.13 with uv for scripts and tests. Raise specific exceptions, log through the project logger, add no
   function-local imports.
 - `.pre-commit-config.yaml` starts from `ci-workflows/configs/python-pre-commit.yaml`; `ruff-base.toml` is a
