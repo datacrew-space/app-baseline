@@ -1,4 +1,4 @@
-"""Both workflow callers pin ci-workflows to the same 40-character commit, and CI has a ci-ok gate."""
+"""This repo's own callers: they conform to the scaffold, and the checks the scaffold check does not cover."""
 
 import os
 import re
@@ -6,49 +6,19 @@ import subprocess
 from pathlib import Path
 
 import yaml
+from ci_conformance import check
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
-USES = re.compile(r"datacrew-space/ci-workflows/\.github/workflows/[\w.-]+@(\S+)")
-TOOLING_REF = re.compile(r"^\s*tooling-ref:\s*(\S+)\s*$", re.MULTILINE)
-SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def _workflow_files() -> list[Path]:
     return sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")])
 
 
-def _refs() -> set[str]:
-    refs: set[str] = set()
-    for path in _workflow_files():
-        text = path.read_text(encoding="utf-8")
-        refs.update(USES.findall(text))
-        refs.update(TOOLING_REF.findall(text))
-    return refs
-
-
-def test_both_callers_exist():
-    assert {p.name for p in _workflow_files()} == {"ci.yml", "claude-code-review.yml"}
-
-
-def test_every_pin_is_one_full_commit():
-    refs = _refs()
-    assert len(refs) == 1, f"expected one pinned commit, found {sorted(refs)}"
-    assert SHA.fullmatch(next(iter(refs)))
-
-
-def test_every_caller_pins_both_uses_and_tooling_ref():
-    for path in _workflow_files():
-        text = path.read_text(encoding="utf-8")
-        assert USES.search(text), f"{path.name} has no ci-workflows uses:"
-        assert TOOLING_REF.search(text), f"{path.name} has no tooling-ref"
-
-
-def test_ci_has_ci_ok_gate_that_needs_the_python_job():
-    ci = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
-    gate = ci["jobs"]["ci-ok"]
-    assert gate["if"] == "always()"
-    assert gate["needs"] == ["python"]
+def test_callers_conform_to_the_scaffold():
+    """Both callers exist, one commit pins every uses: and tooling-ref, and ci-ok gates every job."""
+    assert check(ROOT) == []
 
 
 def test_review_job_is_off_unless_variable_is_true():
@@ -80,20 +50,29 @@ def test_no_tracked_text_file_names_an_infisical_host():
         assert not host.search(text), f"{name} names an Infisical host"
 
 
-def _run_gate(result: str) -> int:
+def test_gate_step_fails_when_reached_and_is_reached_only_on_failure_or_cancel():
     gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
-    step = gate["steps"][0]
-    results = step["env"]["RESULTS"].replace("${{ needs.python.result }}", result)
-    return subprocess.run(
+    (step,) = gate["steps"]
+    for result in ("failure", "cancelled"):
+        assert f"contains(needs.*.result, '{result}')" in step["if"]
+    assert "skipped" not in step["if"]
+    reached = subprocess.run(
         ["bash", "-c", step["run"]],
-        env={"RESULTS": results, "PATH": os.environ["PATH"]},
+        env={"NEEDS": "{}", "PATH": os.environ["PATH"]},
         capture_output=True,
         text=True,
-    ).returncode
+    )
+    assert reached.returncode == 1
 
 
-def test_gate_script_fails_on_failure_and_cancelled_and_passes_otherwise():
-    assert _run_gate("failure") == 1
-    assert _run_gate("cancelled") == 1
-    assert _run_gate("success") == 0
-    assert _run_gate("skipped") == 0
+def test_scaffold_carries_the_same_pin_as_this_repo():
+    commit = re.compile(r"datacrew-space/ci-workflows/\.github/workflows/[\w.-]+@([0-9a-f]{40})")
+
+    def pins(directory: Path) -> set[str]:
+        found: set[str] = set()
+        for path in (directory / ".github" / "workflows").glob("*.yml"):
+            found.update(commit.findall(path.read_text(encoding="utf-8")))
+        return found
+
+    assert len(pins(ROOT)) == 1
+    assert pins(ROOT / "scaffold" / "app") == pins(ROOT)

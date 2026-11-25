@@ -38,6 +38,10 @@ repos:
     rev: v1.7.12
     hooks:
       - id: actionlint
+      # The scaffold sources are not under .github/workflows/ here, so the hook above skips them.
+      - id: actionlint
+        alias: actionlint-scaffold
+        files: '^scaffold/app/\.github/workflows/.*\.ya?ml$'
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0
     hooks:

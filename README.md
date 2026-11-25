@@ -9,8 +9,9 @@ It is laid out like `agent-baseline`:
 |---|---|
 | `.claude-plugin/` | The Claude Code plugin manifest. No skills yet. |
 | `skills/`, `rules/` | Plugin content, only what is specific to building apps this way. |
-| `scripts/`, `tests/` | Python 3.13 with uv: helper scripts and their tests. |
-| `scaffold/` | Files an app repo copies. |
+| `scripts/`, `tests/` | Python 3.13 with uv: `ci_conformance.py` (does a checkout's CI match the scaffold), `instantiate_scaffold.py`, and their tests. |
+| `scaffold/` | Files an app repo copies. `scaffold/app/` holds the CI callers; see [docs/adopting-ci.md](docs/adopting-ci.md). |
+| `docs/` | How to adopt what the scaffolds give. |
 | `packages/` | Installable code. |
 | `.github/workflows/` | This repo's own CI: callers of `datacrew-space/ci-workflows`, pinned to one commit, and a `ci-ok` gate. |
 

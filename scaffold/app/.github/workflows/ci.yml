@@ -1,0 +1,85 @@
+# Caller for the shared CI. Keep the jobs you use and delete the rest.
+# Pin `uses:` and `tooling-ref` to the same reviewed commit SHA of datacrew-space/ci-workflows
+# (change both together when you bump). A bump is then one reviewed change per repository.
+name: CI
+
+on:
+  # No `branches` filter on pull_request: a stacked PR (whose base is another PR branch) must also get
+  # `ci-ok`, or a required check that never reports blocks it.
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # scaffold:begin:python
+  python:
+    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@2e9a4b38f8898869f069320f338199cbe8bff567
+    with:
+      # GitHub-hosted runners by default. If your account cannot use them (for example billing is
+      # blocked), set the repository variable CI_RUNS_ON to a JSON label such as '["self-hosted","linux"]'.
+      runs-on: ${{ vars.CI_RUNS_ON || '"ubuntu-latest"' }}
+      # working-directory: path/to/uv-project   # when pyproject.toml is not at the repository root
+      tooling-ref: 2e9a4b38f8898869f069320f338199cbe8bff567
+  # scaffold:end:python
+
+  # scaffold:begin:node
+  # Lint and test for a Node project. It needs `lint` and `test` scripts in package.json and a lockfile.
+  # Set `working-directory` below when package.json is not at the repository root.
+  node:
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # `lts/*` moves with each Node release. To pin, replace it with
+          # `node-version-file: .nvmrc` (or `package.json`, which reads `engines.node`) once the repo has one.
+          node-version: lts/*
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+  # scaffold:end:node
+
+  # Add repository-specific jobs here and list them in `needs` below.
+
+  # The single required status check. It lives in the caller, not in the reusable workflow, so the
+  # check name stays `ci-ok`. `if: always()` runs it even when a needed job failed, where a skipped
+  # gate would count as a pass for branch protection. A job skipped on purpose does not fail it.
+  ci-ok:
+    name: ci-ok
+    needs:
+      # scaffold:begin:python
+      - python
+      # scaffold:end:python
+      # scaffold:begin:node
+      - node
+      # scaffold:end:node
+    if: always()
+    # The gate must run wherever the other jobs run, or it never starts and blocks every PR.
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      # No hand-kept list: this reads every job in `needs`, so a job you add there is gated automatically.
+      # `failure` and `cancelled` fail the gate; `skipped` (a job skipped on purpose) does not.
+      - name: Fail if any needed job failed or was cancelled
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "::error::A needed job did not pass. Results: $NEEDS"
+          exit 1
