@@ -1,18 +1,19 @@
 # AGENTS.md
 
 app-baseline is the shared layer for application repos: scaffolds an app copies, installable design
-tooling, and a small Claude Code plugin. It stacks on `agent-baseline` and does not depend on
-`infra-baseline`.
+tooling, and a small Claude Code plugin. It assumes a general agent-instructions layer is installed
+alongside it and does not depend on any infrastructure layer.
 
 ## What belongs here, and what does not
 
 - Here: CI callers for `ci-workflows` and a check that a repo's callers match, files an app repo copies
   (`scaffold/`), installable code (`packages/`), and skills specific to building apps this way.
-- comfyui-server keeps use-case-agnostic image work. diesel keeps what is specific to the agency's website
-  building (its design systems, client records, its API). `agent-baseline` and `infra-baseline` keep their own
-  layers. Do not copy their content here. Existing design skills are used as they are.
-- Name no client, product, person or host in prose, code or fixtures, so the repo can be made public later.
-- Design tooling moves in from diesel only after its tickets have merged there. Until then diesel is the source.
+- Content specific to one product, client or deployment stays in that product's own repository, and
+  general agent or infrastructure instructions stay in their own layers. Do not copy their content here.
+  Existing design skills are used as they are.
+- Name no client, product, person or host in prose, code or fixtures, so the repo stays safe to publish.
+- Design tooling moves in from its current source repository only after the tickets for it have merged
+  there. Until then that repository is the source.
 
 ## Rules for this repo
 
