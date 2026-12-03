@@ -1,0 +1,11 @@
+{
+  "name": "browser-checks-vite-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite"
+  },
+  "dependencies": {
+    "vite": "^8.0.0"
+  }
+}

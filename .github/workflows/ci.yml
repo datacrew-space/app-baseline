@@ -90,12 +90,38 @@ jobs:
       - run: npm run build
       - run: npm run test:next
 
+  # The browser checks package: its own tests (real Chrome, a fixture server), then the same harness against real
+  # `next dev`, `next start` (Next 16) and `vite` (Vite 8), which installs them from the registry.
+  browser-checks:
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/browser-checks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/browser-checks/package-lock.json
+      - run: npm ci
+      # Playwright records video with its own ffmpeg; one test records a video.
+      - run: npx playwright-core install ffmpeg
+      - run: npm test
+      - run: npm run test:apps
+
   # The single required status check. It lives in the caller, not in the reusable workflow, so the
   # check name stays `ci-ok`. `if: always()` runs it even when a needed job failed, where a skipped
   # gate would count as a pass for branch protection. A job skipped on purpose does not fail it.
   ci-ok:
     name: ci-ok
-    needs: [runner, python, design-tooling, ui-kit]
+    needs: [runner, python, design-tooling, ui-kit, browser-checks]
     if: always()
     # Always GitHub-hosted, so the gate starts whatever the selector answers.
     runs-on: ubuntu-latest

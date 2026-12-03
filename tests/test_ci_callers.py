@@ -154,7 +154,12 @@ def _gate_run(gate: dict, results: dict[str, str]) -> int:
 )
 def test_gate_outcome_for_each_runner_and_job_result(runner, other, expected):
     gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
-    assert _gate_run(gate, {"runner": runner, "python": other, "design-tooling": other, "ui-kit": other}) == expected
+    assert (
+        _gate_run(
+            gate, {"runner": runner, "python": other, "design-tooling": other, "ui-kit": other, "browser-checks": other}
+        )
+        == expected
+    )
 
 
 def _wiring_problems(directory: Path) -> list[str]:
@@ -219,3 +224,12 @@ def test_ui_kit_job_is_gated_and_runs_the_package_checks():
     assert job["defaults"]["run"]["working-directory"] == "packages/ui-kit"
     commands = [step["run"] for step in job["steps"] if "run" in step]
     assert commands == ["npm ci", "npm run typecheck", "npm test", "npm run build", "npm run test:next"]
+
+
+def test_browser_checks_job_is_gated_and_runs_the_package_tests():
+    workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    assert "browser-checks" in workflow["jobs"]["ci-ok"]["needs"]
+    job = workflow["jobs"]["browser-checks"]
+    assert job["defaults"]["run"]["working-directory"] == "packages/browser-checks"
+    commands = [step["run"] for step in job["steps"] if "run" in step]
+    assert commands == ["npm ci", "npx playwright-core install ffmpeg", "npm test", "npm run test:apps"]

@@ -1,0 +1,27 @@
+{
+  "name": "@datacrew-space/browser-checks",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Run named checks against an app's own dev server in a real Chrome, with screenshots.",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "browser-checks": "cli.mjs"
+  },
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "files": [
+    "*.mjs"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:apps": "node --test --test-timeout=900000 app-check/*.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.56.0"
+  }
+}
