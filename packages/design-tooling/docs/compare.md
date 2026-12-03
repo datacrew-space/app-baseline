@@ -1,6 +1,6 @@
 # compare (`compare.mjs`)
 
-Compares two captures (`diesel.design-capture/1`, as `extract.mjs` writes them) and reports where they differ, per token
+Compares two captures (`app-baseline.design-capture/1`, as `extract.mjs` writes them) and reports where they differ, per token
 group and per landmark. File in, report out; nothing is fetched and no browser is used.
 
 ```
@@ -44,7 +44,7 @@ Not compared: `components`, `states`, `customProperties` and `coverage`. No scre
 ## JSON report
 
 ```
-{ "schema": "diesel.capture-comparison/1", "identical": false, "count": 2,
+{ "schema": "app-baseline.capture-comparison/1", "identical": false, "count": 2,
   "differences": [
     { "scope": "page", "group": "colors", "key": "background", "kind": "changed", "removed": ["rgb(…)"], "added": ["rgb(…)"] },
     { "scope": "page", "group": "landmark", "key": "nav#0", "kind": "moved", "changes": { "box": { "width": { "from": 0.2, "to": 0.25 } } } } ] }

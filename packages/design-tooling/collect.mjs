@@ -251,7 +251,7 @@ export function collectDesignCapture(options) {
   }
 
   return {
-    schema: "diesel.design-capture/1",
+    schema: "app-baseline.design-capture/1",
     capturedAt: new Date().toISOString(),
     page: { origin: location.origin, viewport },
     coverage: { elementsVisited: visited, elementCap: maxElements, capReached: all.length >= maxElements,
