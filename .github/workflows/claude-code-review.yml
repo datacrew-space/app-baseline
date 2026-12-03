@@ -49,6 +49,9 @@ jobs:
       infisical-domain: ${{ vars.INFISICAL_DOMAIN }}
       infisical-project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
       runs-on: ${{ needs.runner.outputs.runs-on }}
+      # Turns the responder on. It must differ from `runs-on`, whose hosted answer is "ubuntu-latest", and a
+      # job that holds the push token belongs on a fresh GitHub-hosted machine.
+      push-runs-on: '"ubuntu-24.04"'
       # responder-bot-login: my-responder   # only if your responder App is not ci-review-responder
       # responder-bot-id: "123456"          # that App's bot user id; also change the cancel-in-progress
       #                                     # line above from ci-review-responder[bot] to it
@@ -59,7 +62,6 @@ jobs:
       #   */generated/*
       # reviewer-agent: .agents/agents/code-reviewer.md   # read from the BASE branch, not the PR; if it is
       # responder-agent: .agents/agents/review-responder.md # not there yet, the generic template is used (warning)
-      # push-runs-on: '"ubuntu-latest"'       # JSON; unset disables the responder's push
     secrets:
       INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
       INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
