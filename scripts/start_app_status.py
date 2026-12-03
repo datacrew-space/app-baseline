@@ -19,7 +19,14 @@ from collections.abc import Sequence
 from pathlib import Path
 
 PLUGIN = "mattpocock-skills"
-REQUIRED_SKILLS = ("grill-with-docs", "to-spec", "to-tickets", "setup-matt-pocock-skills", "grilling", "domain-modeling")
+REQUIRED_SKILLS = (
+    "grill-with-docs",
+    "to-spec",
+    "to-tickets",
+    "setup-matt-pocock-skills",
+    "grilling",
+    "domain-modeling",
+)
 SCAFFOLD_FILES = ("AGENTS.md", ".github/workflows/ci.yml")
 GUIDE_FILES = ("docs/agents/issue-tracker.md", "docs/agents/triage-labels.md", "docs/agents/domain.md")
 INSTALL = (

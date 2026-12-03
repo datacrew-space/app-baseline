@@ -6,8 +6,10 @@ import sys
 from pathlib import Path
 
 import pytest
-from fill_scaffold import fill_missing, main as fill_main
-from start_app_status import PluginMissingError, find_plugin, main as status_main, next_step
+from fill_scaffold import fill_missing
+from fill_scaffold import main as fill_main
+from start_app_status import PluginMissingError, find_plugin, next_step
+from start_app_status import main as status_main
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "start-app" / "SKILL.md"
@@ -139,7 +141,14 @@ def test_fill_refuses_a_file_target(tmp_path):
 
 def test_status_script_runs_as_a_program(tmp_path):
     done = subprocess.run(  # noqa: S603
-        [sys.executable, "-I", str(ROOT / "scripts" / "start_app_status.py"), str(tmp_path), "--plugins-dir", str(tmp_path)],
+        [
+            sys.executable,
+            "-I",
+            str(ROOT / "scripts" / "start_app_status.py"),
+            str(tmp_path),
+            "--plugins-dir",
+            str(tmp_path),
+        ],
         capture_output=True,
         text=True,
         check=False,
