@@ -31,5 +31,5 @@ Edit the values in `tokens.json` (keep the token names), run `npm run tokens`, a
 | `vendor` | packages from app-baseline; see `vendor/README.md` |
 # scaffold:end:node
 # scaffold:begin:python
-Python lives next to it with uv: `uv sync`, `uv run pytest`.
+Python 3.13 with uv sits next to it. There is no Python project yet: run `uv init` to create one before you add code.
 # scaffold:end:python

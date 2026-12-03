@@ -3,8 +3,9 @@
 //   node scripts/tokens.mjs [--check] [--tokens tokens.json] [--out web/app/tokens.css]
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { isMain } from "@datacrew-space/design-tooling/is-main.mjs";
 import { tokensToCss } from "@datacrew-space/design-tooling/tokens-to-css.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,7 +22,7 @@ export function staleness(tokensFile, out) {
   return undefined;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { values } = parseArgs({
     options: {
       check: { type: "boolean" },

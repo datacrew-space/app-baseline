@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import instantiate_scaffold
@@ -14,6 +15,7 @@ from instantiate_scaffold import (
     NpmNotFoundError,
     PackFailedError,
     ScaffoldMarkerError,
+    WriteFailedError,
     instantiate,
     vendor_packages,
 )
@@ -188,6 +190,49 @@ def test_failed_vendoring_leaves_no_destination(tmp_path):
     assert not (tmp_path / "a").exists()
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_failed_write_leaves_nothing_and_the_retry_works(tmp_path, monkeypatch, existing):
+    dest = tmp_path / "a"
+    if existing:
+        dest.mkdir()
+    real = instantiate_scaffold._render
+    calls = []
+
+    def failing(text, chosen, name):
+        calls.append(name)
+        if len(calls) == 3:
+            raise OSError("disk full")
+        return real(text, chosen, name)
+
+    monkeypatch.setattr(instantiate_scaffold, "_render", failing)
+    with pytest.raises(WriteFailedError, match="disk full"):
+        instantiate(dest, python=True, node=False)
+    assert dest.exists() is existing
+    assert sorted(p.name for p in tmp_path.iterdir()) == (["a"] if existing else [])
+    assert not any(dest.iterdir()) if existing else True
+    monkeypatch.setattr(instantiate_scaffold, "_render", real)
+    instantiate(dest, python=True, node=False)
+    assert (dest / ".github" / "workflows" / "ci.yml").is_file()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a"]
+
+
+def test_cli_reports_a_failed_write_without_a_traceback(tmp_path, monkeypatch, capsys):
+    def failing(text, chosen, name):
+        raise OSError("path too long")
+
+    monkeypatch.setattr(instantiate_scaffold, "_render", failing)
+    assert instantiate_scaffold.main([str(tmp_path / "a"), "--python"]) == 2
+    assert "path too long" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_python_only_readme_names_no_command_that_cannot_run(tmp_path):
+    instantiate(tmp_path / "a", python=True, node=False)
+    readme = (tmp_path / "a" / "README.md").read_text(encoding="utf-8")
+    assert not (tmp_path / "a" / "pyproject.toml").exists()
+    assert "uv sync" not in readme and "uv run" not in readme and "npm" not in readme
+
+
 def _packages(tmp_path: Path, names=("one", "two")) -> Path:
     packages = tmp_path / "packages"
     for name in names:
@@ -219,6 +264,31 @@ def test_vendor_packs_each_package_into_a_folder_and_records_version_and_commit(
     readme = files["vendor/README.md"].decode("utf-8")
     assert "@x/one" in readme and "1.2.3" in readme and "abc123" in readme
     assert not any(name.startswith("vendor/one/package/") for name in files)
+
+
+def test_vendor_readme_says_when_the_packages_have_uncommitted_changes(tmp_path):
+    packages = _packages(tmp_path)
+    clean = vendor_packages(packages_dir=packages, names=("one",), commit="abc123", dirty=False)
+    dirty = vendor_packages(packages_dir=packages, names=("one",), commit="abc123", dirty=True)
+    assert "uncommitted" not in clean["vendor/README.md"].decode("utf-8")
+    assert "`abc123` (with uncommitted changes)" in dirty["vendor/README.md"].decode("utf-8")
+
+
+def test_packages_dirty_follows_git(tmp_path):
+    def git(*args):
+        subprocess.run(
+            ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    _packages(tmp_path, names=("one",))
+    git("add", "-A")
+    git("commit", "-q", "-m", "x")
+    assert instantiate_scaffold._packages_dirty(tmp_path) is False
+    (tmp_path / "packages" / "one" / "src" / "index.js").write_bytes(b"changed\n")
+    assert instantiate_scaffold._packages_dirty(tmp_path) is True
 
 
 def test_vendored_manifest_keeps_dependencies_but_drops_dev_dependencies_and_scripts(tmp_path):

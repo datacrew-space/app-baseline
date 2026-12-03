@@ -16,7 +16,8 @@ This repository is an application. Read this file and the README before you chan
 ## Rules
 
 - A look comes from `tokens.json`. Add no colour, font, size, `className` or `style` to `packages/pages`;
-  `npm run lint` fails on them.
+  `npm run lint` fails on them. The style lint covers `packages/pages` and `web/app/globals.css` only; it does not
+  read the host files in `web/app/*.tsx`, so keep a look out of them by hand.
 - Run `npm run lint`, `npm test`, `npm run build` and `npm run check` before you push. `check` needs Chrome (or
   `CHROME_PATH`) and a finished `npm run build`.
 - Pin every `uses:` and every `tooling-ref` in `.github/workflows` to one commit of `datacrew-space/ci-workflows`

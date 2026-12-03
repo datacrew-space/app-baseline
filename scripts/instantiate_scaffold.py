@@ -14,6 +14,7 @@ Folders named `.git`, `node_modules`, `.next` and `dist` in the scaffold are nev
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -67,6 +68,10 @@ class ScaffoldMarkerError(ScaffoldError):
 
 class NpmNotFoundError(ScaffoldError):
     """The node variant needs npm to pack the app-baseline packages, and npm is not on PATH."""
+
+
+class WriteFailedError(ScaffoldError):
+    """Writing the instance failed (disk full, path too long, no permission); nothing was left behind."""
 
 
 class PackFailedError(ScaffoldError):
@@ -135,28 +140,45 @@ def _runtime_manifest(data: bytes) -> bytes:
     return f"{json.dumps(manifest, indent=2)}\n".encode()
 
 
-def _app_baseline_commit() -> str:
+def _git(root: Path, *args: str) -> str:
     try:
         done = subprocess.run(  # noqa: S603, S607 - fixed arguments
-            ["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+            ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
         )
     except (OSError, subprocess.CalledProcessError) as error:
-        raise PackFailedError(f"cannot read the app-baseline commit of {ROOT}: {error}") from error
+        raise PackFailedError(f"cannot read the app-baseline git state of {root}: {error}") from error
     return done.stdout.strip()
 
 
+def _app_baseline_commit(root: Path = ROOT) -> str:
+    return _git(root, "rev-parse", "HEAD")
+
+
+def _packages_dirty(root: Path = ROOT) -> bool:
+    """Whether `packages/` has changes that the commit does not hold, so the vendored copy is not that commit's."""
+    return bool(_git(root, "status", "--porcelain", "--untracked-files=all", "--", "packages"))
+
+
 def vendor_packages(
-    *, packages_dir: Path = PACKAGES_DIR, names: Sequence[str] = VENDORED, commit: str | None = None
+    *,
+    packages_dir: Path = PACKAGES_DIR,
+    names: Sequence[str] = VENDORED,
+    commit: str | None = None,
+    dirty: bool | None = None,
 ) -> dict[str, bytes]:
     """Pack each package with `npm pack` and return `vendor/<name>/<file>` -> bytes, plus `vendor/README.md`.
 
     A package whose `prepack` builds it gets `npm ci` first when it has no `node_modules`. Nothing is written
-    to the destination here, so a failure leaves no half-written app.
+    to the destination here, so a failure leaves no half-written app. `vendor/README.md` names the commit, and says
+    "(with uncommitted changes)" when `packages/` differs from it (`dirty`, found with git when not given).
     """
     npm = shutil.which("npm")
     if npm is None:
         raise NpmNotFoundError("the node variant packs the app-baseline packages with npm, which is not on PATH")
     commit = commit or _app_baseline_commit()
+    if dirty is None:
+        dirty = _packages_dirty()
+    source = f"`{commit}`" + (" (with uncommitted changes)" if dirty else "")
     vendored: dict[str, bytes] = {}
     rows: list[str] = []
     with tempfile.TemporaryDirectory(prefix="scaffold-pack-") as scratch:
@@ -181,7 +203,7 @@ def vendor_packages(
     vendored["vendor/README.md"] = (
         "# vendor\n\n"
         "Packages from app-baseline that this app depends on as `file:vendor/<name>`, because none is published.\n"
-        f"They were packed (`npm pack`) from app-baseline commit `{commit}`, with `devDependencies` and `scripts`\n"
+        f"They were packed (`npm pack`) from app-baseline commit {source}, with `devDependencies` and `scripts`\n"
         "removed from each `package.json`.\n\n"
         f"| Package | Version | Folder |\n| --- | --- | --- |\n{table}\n\n"
         "## Refresh\n\n"
@@ -220,12 +242,31 @@ def instantiate(
     if dest.exists() and any(dest.iterdir()):
         raise DestinationNotEmptyError(f"{dest} is not empty")
     vendored = vendor() if "node" in chosen else {}
+    # Write beside `dest` and rename, so a failed write leaves nothing behind and the retry is not refused.
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", suffix=".partial", dir=dest.parent))
+    except OSError as error:
+        raise WriteFailedError(f"cannot write beside {dest}: {error}") from error
+    try:
+        written = _write(staging, chosen, scaffold_dir, vendored)
+        if dest.exists():
+            dest.rmdir()  # empty, checked above
+        os.replace(staging, dest)
+    except OSError as error:
+        raise WriteFailedError(f"cannot write {dest}: {error}; nothing was left behind") from error
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return written
+
+
+def _write(out: Path, chosen: set[str], scaffold_dir: Path, vendored: dict[str, bytes]) -> list[Path]:
     written: list[Path] = []
     for source in sorted(p for p in scaffold_dir.rglob("*") if p.is_file()):
         relative = source.relative_to(scaffold_dir)
         if SKIPPED_FOLDERS.intersection(relative.parts) or (_is_node_only(relative) and "node" not in chosen):
             continue
-        target = dest / relative
+        target = out / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         data = source.read_bytes()
         try:
@@ -238,7 +279,7 @@ def instantiate(
             target.write_text(_render(text, chosen, relative.as_posix()), encoding="utf-8", newline="\n")
         written.append(relative)
     for name, data in sorted(vendored.items()):
-        target = dest / name
+        target = out / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         written.append(Path(name))
