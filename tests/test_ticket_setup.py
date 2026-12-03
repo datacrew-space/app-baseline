@@ -67,7 +67,10 @@ def test_upstream_credit_is_in_each_adapted_doc(instance):
 def fake_gh(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "gh").write_text(FAKE_GH, encoding="utf-8", newline="\n")
+    fake = bin_dir / "gh"
+    fake.write_text(FAKE_GH, encoding="utf-8", newline="
+")
+    fake.chmod(0o755)
     state = tmp_path / "labels.txt"
     state.write_text("", encoding="utf-8")
     return bin_dir, state
