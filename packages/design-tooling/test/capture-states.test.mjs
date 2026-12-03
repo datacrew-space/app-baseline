@@ -169,7 +169,7 @@ test("attached capture at several widths restores the tab's own viewport", async
   assert.equal(await page.evaluate(() => window.innerWidth), ownWidth, "the viewport override is cleared");
 });
 
-// Fix round 1 (review of PR 107).
+// Elements that leave the page mid-run.
 test("an element that leaves the page mid-run is marked gone, not 'measured, nothing changed'", async () => {
   const capture = await captureFromFixture(fixture("gone.html"));
   const [first, second, third] = capture.states.button;

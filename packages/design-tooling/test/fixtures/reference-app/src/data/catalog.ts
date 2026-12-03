@@ -1,6 +1,5 @@
-// What the app can play. Tracks are the bundled CC0 recordings listed in tracks.json (written by
-// scripts/fetch-audio.mjs, with each file's licence and source). Stations are invented for this
-// demo: their names and descriptions are not taken from any music service.
+// What the app can play. Track records come from a tracks.json that this fixture does not carry
+// (lint-only source). Stations and tracks are invented sample data.
 import type { Tone } from "../components/Art";
 import trackRecords from "./tracks.json";
 
@@ -24,7 +23,7 @@ export interface Station {
   /** One line on what the station is for. */
   seed: string;
   tone: Tone;
-  /** An id in ../assets.json. Desk Hours has none on purpose: it shows the flat tone. */
+  /** An id in the asset manifest. Desk Hours has none on purpose: it shows the flat tone. */
   asset?: string;
   trackIds: string[];
 }
@@ -44,12 +43,12 @@ export class UnknownTrack extends Error {
 }
 
 const TRACK_TONES: Record<string, Tone> = {
-  "free-to-use-7": "sand",
-  "free-to-use-8": "sky",
-  "merfolk-music-box": "lilac",
-  "earning-happiness": "blush",
-  thoughtness: "sage",
-  "happy-clappy": "sand",
+  "track-one": "sand",
+  "track-two": "sky",
+  "track-three": "lilac",
+  "track-four": "blush",
+  track-five: "sage",
+  "track-six": "sand",
 };
 
 export const tracks: Track[] = trackRecords.map((record) => {
@@ -59,11 +58,11 @@ export const tracks: Track[] = trackRecords.map((record) => {
 });
 
 export const stations: Station[] = [
-  { id: "slow-morning", name: "Slow Morning", seed: "Unhurried instrumentals for the first coffee", tone: "sand", asset: "station-slow-morning", trackIds: ["free-to-use-7", "thoughtness", "free-to-use-8"] },
-  { id: "music-box", name: "Music Box", seed: "Small, bright melodies", tone: "lilac", asset: "station-music-box", trackIds: ["merfolk-music-box", "earning-happiness", "happy-clappy"] },
-  { id: "window-seat", name: "Window Seat", seed: "Something to watch the street go by to", tone: "sky", asset: "station-window-seat", trackIds: ["free-to-use-8", "thoughtness", "merfolk-music-box", "free-to-use-7"] },
-  { id: "bright-side", name: "Bright Side", seed: "Upbeat and a little silly", tone: "blush", asset: "station-bright-side", trackIds: ["happy-clappy", "earning-happiness", "free-to-use-7"] },
-  { id: "desk-hours", name: "Desk Hours", seed: "Steady company for getting things done", tone: "sage", trackIds: ["thoughtness", "free-to-use-8", "free-to-use-7", "earning-happiness"] },
+  { id: "slow-morning", name: "Slow Morning", seed: "Unhurried instrumentals for the first coffee", tone: "sand", asset: "station-slow-morning", trackIds: ["track-one", "track-five", "track-two"] },
+  { id: "music-box", name: "Music Box", seed: "Small, bright melodies", tone: "lilac", asset: "station-music-box", trackIds: ["track-three", "track-four", "track-six"] },
+  { id: "window-seat", name: "Window Seat", seed: "Something to watch the street go by to", tone: "sky", asset: "station-window-seat", trackIds: ["track-two", "track-five", "track-three", "track-one"] },
+  { id: "bright-side", name: "Bright Side", seed: "Upbeat and a little silly", tone: "blush", asset: "station-bright-side", trackIds: ["track-six", "track-four", "track-one"] },
+  { id: "desk-hours", name: "Desk Hours", seed: "Steady company for getting things done", tone: "sage", trackIds: ["track-five", "track-two", "track-one", "track-four"] },
 ];
 
 export const TRACK_IDS = tracks.map((track) => track.id);

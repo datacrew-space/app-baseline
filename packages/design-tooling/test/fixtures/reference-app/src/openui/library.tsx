@@ -99,7 +99,7 @@ const catalogueLines = [
   ...tracks.map((track) => `- ${track.id}: ${track.title}, ${track.artist}`),
 ];
 
-/** Options for `library.prompt()`. test/prompt.test.ts keeps system-prompt.txt equal to its output. */
+/** Options for `library.prompt()`. A test keeps the system prompt equal to its output. */
 export const promptOptions: PromptOptions = {
   toolCalls: false,
   bindings: false,
@@ -116,7 +116,7 @@ export const promptOptions: PromptOptions = {
     [
       'root = Screen("An easy afternoon", [feature, more], "For you", "A station to start with and a few tracks to follow.")',
       'feature = Feature("window-seat", "Start here")',
-      'more = Section("Then try", TrackList(["thoughtness", "free-to-use-8"]))',
+      'more = Section("Then try", TrackList(["track-five", "track-two"]))',
     ].join("\n"),
   ],
 };

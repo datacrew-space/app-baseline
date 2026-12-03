@@ -106,7 +106,7 @@ If you run the wizard, replace the two literals it writes with `${{ vars.INFISIC
 
 ## Manual steps that stay with the owner
 
-The scaffold and the check do not do these, and an agent does not set secrets or variables. Follow
+The scaffold and the check do not do these, and a human sets the secrets and variables. Follow
 `docs/onboarding.md` in the `ci-workflows` repository for them:
 
 - Create and install the GitHub Apps on the repository.
