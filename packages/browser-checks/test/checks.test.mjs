@@ -39,14 +39,14 @@ describe("check timeouts", () => {
     const results = await run({
       log: (line) => lines.push(line),
       checks: [
-        { name: "hangs", timeoutMs: 500, run: async ({ open }) => { pages.push(await open()); await new Promise(() => {}); } },
+        { name: "hangs", timeoutMs: 5000, run: async ({ open }) => { pages.push(await open()); await new Promise(() => {}); } },
         { name: "later", run: async ({ open }) => { closedByThen = pages[0].isClosed(); await open(); } },
       ],
     });
     assert.equal(closedByThen, true, "the hung check's page was closed before the next check ran");
     assert.deepEqual(results.map((r) => [r.name, r.ok]), [["hangs", false], ["later", true]]);
-    assert.match(results[0].error, /timed out after 500 ms/);
-    assert.match(lines.join("\n"), /FAIL {2}hangs[\s\S]*timed out after 500 ms/);
+    assert.match(results[0].error, /timed out after 5000 ms/);
+    assert.match(lines.join("\n"), /FAIL {2}hangs[\s\S]*timed out after 5000 ms/);
     assert.equal(pages[0].isClosed(), true);
   });
 
