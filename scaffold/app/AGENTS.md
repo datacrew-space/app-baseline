@@ -2,6 +2,9 @@
 
 This repository is an application. Read this file and the README before you change anything.
 
+Setting up the idea, spec, tickets and CI: the `start-app` skill in app-baseline (`skills/start-app/SKILL.md`)
+links each skill it uses.
+
 # scaffold:begin:node
 ## Layout
 
