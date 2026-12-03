@@ -37,9 +37,10 @@ uvx pre-commit run --all-files
 
 `.github/workflows/ci.yml` chooses a runner, calls the shared Python CI of `datacrew-space/ci-workflows` and ends in one
 `ci-ok` gate job, the only check branch protection should require. `claude-code-review.yml` calls the
-shared review loop and stays off until the repository variable `CI_CODE_REVIEWER_ENABLED` is `true`.
-The owner also sets the variables `INFISICAL_DOMAIN` and `INFISICAL_PROJECT_SLUG` and the secrets
-`INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`; see `docs/onboarding.md` in the `ci-workflows` repository.
+shared review loop; in the scaffold it runs unless the repository variable `CI_CODE_REVIEWER_ENABLED` is `false`.
+Set the variables `INFISICAL_DOMAIN` and `INFISICAL_PROJECT_SLUG` and the secrets
+`INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET` before merging it; the `set-up-ci-flows` skill in the
+`ci-workflows` repository walks through it.
 Both pin `ci-workflows` to one commit, in `uses:` and in `tooling-ref`. Bump the two together in a
 reviewed pull request. No workflow logic is written here that belongs in `ci-workflows`.
 Runners follow one rule, decided by the shared `select-runner.yml` of `ci-workflows` (job `runner` in both workflow files):

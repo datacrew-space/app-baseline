@@ -9,8 +9,8 @@ match. Both read the pin from the files themselves; nothing here names a host, c
 | File | Calls | Kept when |
 |---|---|---|
 | `.github/workflows/claude-code-review.yml`, job `runner` | the shared runner selector (`select-runner.yml`), only when the review runs | always |
-| `.github/workflows/claude-code-review.yml`, job `review` | the shared review loop, off until `CI_CODE_REVIEWER_ENABLED` is `true` | always |
-| `.github/workflows/claude-code-review.yml`, job `review-off-notice` | nothing: prints a warning on the pull request while the review is off (not a failing check) | always |
+| `.github/workflows/claude-code-review.yml`, job `review` | the shared review loop, on unless `CI_CODE_REVIEWER_ENABLED` is `false` | always |
+| `.github/workflows/claude-code-review.yml`, job `review-off-notice` | nothing: prints a warning on the pull request while `CI_CODE_REVIEWER_ENABLED` is `false` (not a failing check) | always |
 | `.github/workflows/dispatch-ready-issues.yml` | the shared issue dispatcher: an agent builds each `ready-for-agent` issue and opens a draft PR. Off until `ISSUE_DISPATCH_ENABLED` is `true` | always |
 | `.github/workflows/ready-when-green.yml` | the shared ready-when-green: marks a labelled draft PR ready once `ci-ok` is green. Off until `READY_WHEN_GREEN_ENABLED` is `true` | always |
 | `.agents/agents/ticket-implementer.md` | nothing: the dispatcher's agent prompt, with the repo's own test commands | always |
@@ -50,6 +50,10 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
    Exit 0 and `no drift` means it conforms. Exit 1 prints one `file: difference` line per difference. Exit 2
    means the path or a workflow file could not be used. The check reads files only: no network, no token.
 7. Make `ci-ok` the one required status check of the repository.
+8. Before copying `ready-when-green.yml`, read the repository's `AGENTS.md` for bans on the `pull_request_target`
+   trigger or on the secrets it uses; the caller is meant to run from the default branch with a token.
+9. Set the secrets and variables the review needs before merging: it is on by default, and the shared workflow
+   fails early, naming what is missing, if they are not there. `skills/set-up-ci-flows` in `ci-workflows` walks through it.
 
 ## What the check requires
 
@@ -78,7 +82,9 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
   is gated without a second edit. A job skipped on purpose does not fail the gate, but a skipped selector does.
   The step's condition is exactly `needs.runner.result != 'success' || contains(needs.*.result, 'failure') ||
   contains(needs.*.result, 'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`.
-- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`.
+- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`, and each such job's
+  `if` has a gate the status script can read: `vars.CI_CODE_REVIEWER_ENABLED != 'false'` (on unless `false`, the
+  scaffold's) or `vars.CI_CODE_REVIEWER_ENABLED == 'true'` (off unless `true`, older adopters'). Anything else is drift.
 - A workflow file that is empty or does not use `ci-workflows` is skipped. A file that is not YAML makes the
   check exit 2.
 
@@ -105,7 +111,8 @@ their steps here. The order, in plain words:
 
 1. Create and install the GitHub Apps on the repository.
 2. Put their keys in the secrets manager, then set the repository secrets and variables the callers read.
-3. Turn the review on first (`CI_CODE_REVIEWER_ENABLED`), then ready-when-green, and the dispatcher last.
+3. The review is on once its caller is merged (set `CI_CODE_REVIEWER_ENABLED` to `false` to turn it off). Turn
+   ready-when-green on next (`READY_WHEN_GREEN_ENABLED`) and the dispatcher last; both stay off unless `true`.
 
 The dispatcher spends money and opens pull requests. Leaving it off may be on purpose, and switching it on needs
 the owner's yes.
@@ -124,8 +131,10 @@ uv run python scripts/ci_apps_status.py OWNER/REPO
 ```
 
 It uses `gh` (read only) and prints one line each for the review, the dispatcher and ready-when-green:
-`ON`, `OFF: <what is missing>`, `CALLER PRESENT, OFF` (the workflow is there, its variable is not `true`),
-`NO CALLER`, or `UNKNOWN: <why>` (a failed API call is never reported as missing). It lists names only, never
+`ON`, `OFF: <what is missing>` (a secret or variable to add is named), `CALLER PRESENT, OFF` (the workflow is
+there and its switch is off), `NO CALLER`, or `UNKNOWN: <why>` (a failed API call, or a gate in the caller that is
+neither of the two forms above; never reported as missing). The script reads the gate from the caller file: a caller
+with `!= 'false'` is on when the variable is unset, one with `== 'true'` is off when it is unset. It lists names only, never
 values, and counts organization secrets and variables too. The old variable `CLAUDE_REVIEW_ENABLED` is accepted
 and called the old name. Exit 0 means all three are on, 1 something is off or has no caller, 2 something is
 unknown and nothing is off. A skipped review still counts as a pass in GitHub, so while the review is off a

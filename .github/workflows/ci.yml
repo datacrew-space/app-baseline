@@ -25,21 +25,21 @@ jobs:
   # label such as '["self-hosted","linux"]') and CI_TRUSTED_ACTORS (a JSON array of logins).
   # Never attach self-hosted runners to a public repository: a pull request there can edit this file.
   runner:
-    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@f8011be4a38c618a17216bf5700a5b0bd55a8d77
+    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
     permissions:
       contents: read
     with:
-      tooling-ref: f8011be4a38c618a17216bf5700a5b0bd55a8d77
+      tooling-ref: da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
       trusted-runs-on: ${{ vars.CI_RUNS_ON }}
       trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}
 
   python:
     needs: runner
-    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@f8011be4a38c618a17216bf5700a5b0bd55a8d77
+    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
     with:
       runs-on: ${{ needs.runner.outputs.runs-on }}
       # working-directory: path/to/uv-project   # when pyproject.toml is not at the repository root
-      tooling-ref: f8011be4a38c618a17216bf5700a5b0bd55a8d77
+      tooling-ref: da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
 
   # Add repository-specific jobs here and list them in `needs` below.
   # The design tooling package's own tests, including the real-browser ones (Chrome is on the runner image), so the job needs Chrome on the runner.

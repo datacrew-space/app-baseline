@@ -29,10 +29,14 @@ The house defaults (stack, auth, logging, folders, skills, idea to delivery) are
 - `.pre-commit-config.yaml` starts from `ci-workflows/configs/python-pre-commit.yaml`; `ruff-base.toml` is a
   byte-identical copy of the upstream file. Do not edit it here.
 - Keep line endings LF (`.gitattributes`). Never skip hooks.
-- The review caller stays off until `CI_CODE_REVIEWER_ENABLED` is set. Setting repository secrets and variables is
-  a human step: the owner sets the repository variables `INFISICAL_DOMAIN`, `INFISICAL_PROJECT_SLUG` and
-  `CI_CODE_REVIEWER_ENABLED` and the secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, as described in
-  `docs/onboarding.md` of the `ci-workflows` repository. No workflow holds a literal host or slug.
+- The scaffold's review caller is on by default: it runs unless the repository variable `CI_CODE_REVIEWER_ENABLED`
+  is `false`, and the shared workflow fails early, naming what is missing, when its secrets or Infisical coordinates
+  are not set. The dispatcher and ready-when-green callers stay off unless their variable is `true`. Setting
+  repository secrets and variables is a human step: the owner sets the repository variables `INFISICAL_DOMAIN` and
+  `INFISICAL_PROJECT_SLUG` and the secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, as walked through in
+  `skills/set-up-ci-flows` of the `ci-workflows` repository. No workflow holds a literal host or slug. This repo's
+  own review caller is still opt-in (`== 'true'`); the status script and conformance check read the gate from the
+  caller file, so both styles work.
 
 ## Checks
 

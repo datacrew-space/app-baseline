@@ -7,12 +7,15 @@ repository and organization secrets and variables. A secret is never read (the A
 printed; a variable's value is read only to compare it with `true`.
 
 Each line is one of:
-    ON                      the caller exists, its switch variable is `true`, and every secret it passes exists
+    ON                      the caller exists, its gate is open, and every secret and variable it needs exists.
+                            The gate is read from the caller file: `!= 'false'` is open unless the variable is
+                            `false` (so unset is ON, the scaffold's review caller); `== 'true'` is open only when
+                            the variable is `true` (so unset is off: the dispatcher, ready-when-green, old callers)
     OFF: <what is missing>  for example `variable ISSUE_DISPATCH_ENABLED is not true`, `secret X not found`
     CALLER PRESENT, OFF     the workflow exists but its switch variable is not `true` (for the review: a skipped
                             review counts as a pass in GitHub, so pull requests can merge unreviewed)
     NO CALLER               no workflow in the repository calls that shared workflow
-    UNKNOWN: <why>          an API call failed; that is never treated as "missing"
+    UNKNOWN: <why>          an API call failed, or the caller's gate is neither of the two above; never "missing"
 
 Exit 0 when all three are ON, 1 when any is OFF, CALLER PRESENT, OFF, or has NO CALLER, 2 when none is off but one is UNKNOWN.
 "The dispatcher is off" may be on purpose: it spends money and opens pull requests, so it needs the owner's yes.
@@ -26,6 +29,8 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+
+import yaml
 
 GH_TIMEOUT_SECONDS = 60
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -50,6 +55,7 @@ APPS = (
 SECRET_REF = re.compile(r"\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}")
 VAR_REF = re.compile(r"\bvars\.([A-Za-z0-9_]+)")
 ON, OFF, NO_CALLER, UNKNOWN = "ON", "OFF", "NO CALLER", "UNKNOWN"
+ON_UNLESS_FALSE, OFF_UNLESS_TRUE = "on unless false", "off unless true"
 CALLER_OFF = "CALLER PRESENT, OFF"  # the workflow exists but its switch is not on
 
 
@@ -59,6 +65,10 @@ class StatusError(Exception):
 
 class BadRepositoryError(StatusError):
     """The argument is not OWNER/REPO."""
+
+
+class UnrecognisedGateError(StatusError):
+    """The caller's gate on its switch variable is neither `!= 'false'` nor `== 'true'`."""
 
 
 class GhCallError(StatusError):
@@ -192,22 +202,70 @@ def _caller(texts: dict[str, str], target: str) -> str | None:
     return None
 
 
-def _switch(read: list[str], switches: tuple[str, ...], variables: dict[str, str]) -> tuple[bool, str | None, str]:
+def _gate_text(code: str, target: str) -> str:
+    """The `if` of every job whose `uses:` calls the shared `target`; other jobs (selector, off notice) are ignored.
+
+    The off notice's gate is the opposite of the review's, so reading the whole file would misjudge it. Text that
+    is not a YAML mapping of jobs gives "", which `_gate_mode` does not recognise.
+    """
+    try:
+        jobs = (yaml.safe_load(code) or {}).get("jobs")
+    except (yaml.YAMLError, AttributeError):
+        return ""
+    if not isinstance(jobs, dict):
+        return ""
+    pattern = re.compile(rf"^{re.escape(SHARED)}{re.escape(target)}@", re.IGNORECASE)
+    return "\n".join(
+        str(job.get("if", ""))
+        for job in jobs.values()
+        if isinstance(job, dict) and pattern.match(str(job.get("uses", "")))
+    )
+
+
+def _gate_mode(name: str, code: str) -> str | None:
+    """How the caller gates on variable `name`, read from its code: ON_UNLESS_FALSE, OFF_UNLESS_TRUE or None.
+
+    `!= 'false'` is on when the variable is unset; `== 'true'` is off when it is unset. A caller with both, or
+    with neither (the variable is read some other way), is not recognised.
+    """
+    pattern = rf"\bvars\.{re.escape(name)}\s*{{op}}\s*'{{value}}'"
+    unless_false = re.search(pattern.format(op="!=", value="false"), code) is not None
+    unless_true = re.search(pattern.format(op="==", value="true"), code) is not None
+    if unless_false == unless_true:
+        return None
+    return ON_UNLESS_FALSE if unless_false else OFF_UNLESS_TRUE
+
+
+def _switch(
+    read: list[str], switches: tuple[str, ...], variables: dict[str, str], gate: str
+) -> tuple[bool, str | None, str]:
     """THE on/off rule: (is it on, what is wrong if not, a note). Change the rule here and nowhere else.
 
-    Today the caller reads one of `read` and the reviewer is on only when that variable is exactly `true`.
+    The gate is read from the caller job that calls the shared workflow, not assumed: ON_UNLESS_FALSE callers are on when the variable is unset
+    or anything but `false`; OFF_UNLESS_TRUE callers are on only when it is exactly `true`. A gate that cannot be
+    recognised raises UnrecognisedGateError, which the caller reports as UNKNOWN.
     """
-    on = [name for name in read if variables.get(name) == "true"]
-    if on:
-        old = (
-            f" (uses the old name {OLD_SWITCH}; rename it to {NEW_SWITCH})"
-            if on[0] == OLD_SWITCH and NEW_SWITCH in switches
-            else ""
+    name = read[0]
+    mode = _gate_mode(name, gate)
+    if mode is None:
+        raise UnrecognisedGateError(
+            f"the gate on variable {name} in the caller is not recognised "
+            f"(expected `vars.{name} != 'false'` or `vars.{name} == 'true'`)"
         )
-        return True, None, old
-    others = [name for name in switches if name not in read and name in variables]
+    renamed = (
+        f" (uses the old name {OLD_SWITCH}; rename it to {NEW_SWITCH})"
+        if name == OLD_SWITCH and NEW_SWITCH in switches
+        else ""
+    )
+    others = [item for item in switches if item not in read and item in variables]
     extra = f" ({', '.join(others)} is set, but this caller does not read it)" if others else ""
-    return False, f"variable {read[0]} is not true{extra}", ""
+    if mode == ON_UNLESS_FALSE:
+        if variables.get(name) == "false":
+            return False, f"variable {name} is false{extra}", ""
+        return True, None, renamed or ("" if name in variables else f"on by default ({name} is not set)")
+    if any(variables.get(item) == "true" for item in read):
+        return True, None, renamed
+    return False, f"variable {name} is not true{extra}", ""
 
 
 def _app_status(
@@ -221,16 +279,19 @@ def _app_status(
             OFF,
             f"the caller does not read {' or '.join(f'variable {n}' for n in switches)}, so it is not switchable",
         )
-    switched_on, problem, note = _switch(read, switches, variables)
+    try:
+        _, problem, note = _switch(read, switches, variables, _gate_text(code, target))
+    except UnrecognisedGateError as error:
+        return Status(app, UNKNOWN, str(error))
     switch_off = problem is not None
     if problem:
         problems.append(problem)
     needed = sorted(set(SECRET_REF.findall(code)) - {"GITHUB_TOKEN"})
     if not needed and re.search(r"secrets:\s*inherit\b", code):
         needed = list(DEFAULT_SECRETS[target])
-    problems += [f"secret {name} not found" for name in needed if name not in secrets]
+    problems += [f"secret {name} not found: add it" for name in needed if name not in secrets]
     problems += [
-        f"variable {name} not set"
+        f"variable {name} not set: add it"
         for name in sorted(set(VAR_REF.findall(code)) - set(switches) - {"CI_RUNS_ON", "CI_TRUSTED_ACTORS"})
         if name.startswith("INFISICAL_") and name not in variables
     ]
