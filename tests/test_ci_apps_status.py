@@ -212,8 +212,7 @@ def test_a_name_in_a_comment_is_not_a_secret_the_caller_passes(callers):
 
 def test_output_has_names_only_and_the_dispatcher_note(callers, capsys):
     fake = FakeGh(callers, variables={**ALL_VARIABLES, "ISSUE_DISPATCH_ENABLED": CANARY})
-    fake.answers[f"repos/{REPO}/actions/secrets"] = "
-".join(ALL_SECRETS[:2])
+    fake.answers[f"repos/{REPO}/actions/secrets"] = "\n".join(ALL_SECRETS[:2])
     code = ci_apps_status.main([REPO], run=fake)
     out = capsys.readouterr().out
     assert code == 1
