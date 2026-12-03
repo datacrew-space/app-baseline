@@ -59,10 +59,14 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
   `tooling-ref` and, for the review loop, `infisical-domain`, `infisical-project-slug` and the two
   `INFISICAL_CLIENT_*` secrets (named, or passed with `secrets: inherit`).
 - `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared `select-runner.yml`
-  with `tooling-ref`, `trusted-runs-on` and `trusted-actors`.
-- Every job that runs code takes its runner from the selector (`runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}`
-  and `needs: runner`) or is plain `ubuntu-latest`. A call of a shared workflow that accepts `runs-on` passes
-  `${{ needs.runner.outputs.runs-on }}` and needs `runner`. `vars.CI_RUNS_ON` and a `self-hosted` label appear
+  with `tooling-ref`, `trusted-runs-on: ${{ vars.CI_RUNS_ON }}` and
+  `trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}` exactly. A job of that name calling anything else is judged
+  like any other job.
+- Every job that runs code, in any workflow file (only the `ci-ok` of `ci.yml` is exempt), takes its runner from the
+  selector (`runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}` and `needs: runner`) or is plain `ubuntu-latest`.
+  A job with `uses:` (shared, local or third-party reusable workflow) that has `with.runs-on` passes
+  `${{ needs.runner.outputs.runs-on }}` and needs `runner`, or `'"ubuntu-latest"'`; `python-ci.yml` and
+  `claude-code-review.yml` must pass it. `vars.CI_RUNS_ON` and a `self-hosted` label appear
   nowhere else in a workflow file; only the selector's `trusted-runs-on` reads the variable.
 - `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` with exactly `if: always()`, lists every other job in
   `needs` (so the selector too), and has a step that fails when the selector did not succeed or a needed job
@@ -77,8 +81,8 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 ## Runners
 
 Every run picks its runner with the shared `select-runner.yml` of `ci-workflows`, in the job `runner` of both
-workflow files. self-hosted runners are used only when the repository is private, the run is a push, pull request or manual run,
-the actor and the pull request author are in `CI_TRUSTED_ACTORS`, and a pull request comes from a branch of the
+workflow files. Self-hosted runners are used only when the repository is private, the run is a push, pull request or manual run,
+the actor, the account that re-ran the job and the pull request author are all in `CI_TRUSTED_ACTORS`, and a pull request comes from a branch of the
 same repository. Every other run, and every run while a variable is unset, uses GitHub-hosted `ubuntu-latest`.
 The owner sets two repository variables: `CI_RUNS_ON` (a JSON label such as `["self-hosted","linux"]`) and
 `CI_TRUSTED_ACTORS` (a JSON array of logins). Keep self-hosted runners off public repositories: a pull request

@@ -42,7 +42,7 @@ Both pin `ci-workflows` to one commit, in `uses:` and in `tooling-ref`. Bump the
 reviewed pull request. No workflow logic is written here that belongs in `ci-workflows`.
 Runners follow one rule, decided by the shared `select-runner.yml` of `ci-workflows` (job `runner` in both workflow files):
 self-hosted runners are used only when the repository is private, the run is a push, pull request or manual run,
-the actor and the pull request author are in `CI_TRUSTED_ACTORS`, and a pull request comes from a branch of the
+the actor, the account that re-ran the job and the pull request author are all in `CI_TRUSTED_ACTORS`, and a pull request comes from a branch of the
 same repository. Every other run, and every run while a variable is unset, uses GitHub-hosted `ubuntu-latest`.
 The owner sets two repository variables: `CI_RUNS_ON` (a JSON label such as `["self-hosted","linux"]`) and
 `CI_TRUSTED_ACTORS` (a JSON array of logins). Keep self-hosted runners off public repositories: a pull request
