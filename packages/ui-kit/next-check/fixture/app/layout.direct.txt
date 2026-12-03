@@ -1,0 +1,13 @@
+import "./globals.css";
+import Link from "next/link";
+import { LinkProvider } from "@datacrew-space/ui-kit";
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <LinkProvider component={Link as never}>{children}</LinkProvider>
+      </body>
+    </html>
+  );
+}
