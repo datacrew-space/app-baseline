@@ -15,18 +15,18 @@ export const fixture = (env = {}) => ({
   readyTimeoutMs: 15000,
 });
 
+/** True while the process runs. A zombie (ended, not yet reaped by its parent) is not running. */
 export const alive = (pid) => {
   try {
     process.kill(pid, 0);
-    return true;
   } catch (error) {
     if (error.code === "ESRCH") return false;
     throw error;
   }
+  if (process.platform === "win32") return true;
+  const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
+  return state !== "" && !state.startsWith("Z");
 };
-
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-export const sh = (cmd, args, cwd) => spawnSync(cmd, args, { cwd, encoding: "utf8", shell: process.platform === "win32" });
 
 /** Pack this package and install the tarball into a clean app under `dir`. Returns the app folder and its bin. */
 export function installPackage(dir) {

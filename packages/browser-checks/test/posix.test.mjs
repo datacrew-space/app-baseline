@@ -18,7 +18,7 @@ const until = async (condition, what) => {
     if (condition()) return;
     await sleep(100);
   }
-  throw new Error(`timed out waiting for ${what}`);
+  throw new Error(`timed out waiting for ${typeof what === "function" ? what() : what}`);
 };
 const markerProcesses = (marker) =>
   spawnSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" }).stdout.split("\n").filter((line) => line.includes(marker));
@@ -40,7 +40,7 @@ describe("SIGINT", { skip }, () => {
 
     child.kill("SIGINT");
     assert.deepEqual(await exit, { code: 130, signal: null });
-    await until(() => !alive(server) && !alive(grandchild), "the server tree to end");
+    await until(() => !alive(server) && !alive(grandchild), () => `the server tree to end (server alive: ${alive(server)}, grandchild alive: ${alive(grandchild)})`);
     await until(() => markerProcesses(marker).length === 0, "Chrome to end");
   });
 });
