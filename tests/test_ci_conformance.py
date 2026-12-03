@@ -591,7 +591,9 @@ def test_allowed_bots_are_not_required_when_the_app_callers_are_absent(instance)
     _wf(instance, DISPATCH).unlink()
     _wf(instance, READY).unlink()
     _edit(instance, "claude-code-review.yml", "      allowed-bots: ci-implementer,ci-review-orchestrator\n", "")
-    assert check(instance) == []
+    drift = check(instance)
+    assert not [d for d in drift if "`allowed-bots` lacks" in d.difference]  # only the scaffold difference remains
+    assert {d.field for d in drift} == {"jobs.review.with.allowed-bots"}
 
 
 def test_off_notice_job_is_judged(instance):
@@ -622,7 +624,9 @@ def test_off_notice_job_on_a_self_hosted_label_is_named(instance):
 def test_review_gate_that_is_off_unless_true_is_recognised(instance):
     for _ in range(2):  # the runner job and the review job
         _edit(instance, "claude-code-review.yml", "!= 'false' &&", "== 'true' &&")
-    assert check(instance) == []
+    drift = check(instance)
+    assert not [d for d in drift if "gate is not recognised" in d.difference]
+    assert {d.field for d in drift} == {"jobs.runner.if", "jobs.review.if"}  # the scaffold's gate is the other one
 
 
 @pytest.mark.parametrize("gate", ["vars.CI_CODE_REVIEWER_ENABLED", "vars.CI_CODE_REVIEWER_ENABLED == 'maybe'", "true"])

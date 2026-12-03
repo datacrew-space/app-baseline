@@ -5,6 +5,11 @@ of their own; any other comment that starts with `# scaffold` raises. A block is
 chosen; the marker lines are always dropped.
 The variants are `python` and `node`; at least one must be chosen.
 
+With `library=True` (`--library`) the files of `scaffold/library/` replace the app ones (`ci.yml`,
+`claude-code-review.yml`, `ready-when-green.yml`): no runner selector, no `pull_request_target`, GitHub-hosted
+runners only, for a repository that takes fork pull requests. It also writes `.github/ci-app-deviations.yml` with
+`profile: library`, so the profile is stated and never inferred.
+
 The node variant is an npm-workspaces app. Its files sit at the top level names in `NODE_ONLY`; a python-only
 instance has none of them. Nothing is published, so the node variant also packs `ui-kit`, `browser-checks` and
 `design-tooling` from this repository (`npm pack`) and writes them, unpacked, to `vendor/<name>/` with a
@@ -27,6 +32,15 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 SCAFFOLD_DIR = ROOT / "scaffold" / "app"
+LIBRARY_DIR = ROOT / "scaffold" / "library"
+LIBRARY_PROFILE_FILE = ".github/ci-app-deviations.yml"
+LIBRARY_PROFILE = (
+    "# State of this repository's CI callers against scaffold/app/ of app-baseline: the library profile (hosted\n"
+    "# runners only, no pull_request_target). Each deviation is {workflow, field, value, reason}.\n"
+    "# See docs/adopting-ci.md.\n"
+    "profile: library\n"
+    "deviations: []\n"
+)
 PACKAGES_DIR = ROOT / "packages"
 VENDORED = ("ui-kit", "browser-checks", "design-tooling")
 NODE_ONLY = (
@@ -229,11 +243,13 @@ def instantiate(
     node: bool,
     scaffold_dir: Path = SCAFFOLD_DIR,
     vendor: Callable[[], dict[str, bytes]] = vendor_packages,
+    library: bool = False,
+    library_dir: Path = LIBRARY_DIR,
 ) -> list[Path]:
     """Write the scaffold for the chosen variants into `dest`; return the written paths, relative to `dest`.
 
     `vendor` returns the packed packages as `path -> bytes`; it runs only for the node variant, before anything
-    is written.
+    is written. With `library`, each file under `library_dir` replaces the scaffold file of the same path.
     """
     chosen = {name for name, on in (("python", python), ("node", node)) if on}
     if not chosen:
@@ -244,6 +260,8 @@ def instantiate(
     if dest.exists() and any(dest.iterdir()):
         raise DestinationNotEmptyError(f"{dest} is not empty")
     vendored = vendor() if "node" in chosen else {}
+    if library:
+        vendored = {**vendored, LIBRARY_PROFILE_FILE: LIBRARY_PROFILE.encode()}
     # Write beside `dest`, then move the result in, so a failed write leaves nothing behind and the retry is not refused.
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -251,7 +269,7 @@ def instantiate(
     except OSError as error:
         raise WriteFailedError(f"cannot write beside {dest}: {error}") from error
     try:
-        written = _write(staging, chosen, scaffold_dir, vendored)
+        written = _write(staging, chosen, scaffold_dir, vendored, library_dir if library else None)
         _move_in(staging, dest)
     except OSError as error:
         raise WriteFailedError(f"cannot write {dest}: {error}; nothing was left behind") from error
@@ -292,10 +310,23 @@ def _move_in(staging: Path, dest: Path) -> None:
         raise
 
 
-def _write(out: Path, chosen: set[str], scaffold_dir: Path, vendored: dict[str, bytes]) -> list[Path]:
+def _sources(scaffold_dir: Path, library_dir: Path | None) -> dict[Path, Path]:
+    """Relative path -> the file to copy; a file of `library_dir` replaces the scaffold's, and must replace one."""
+    sources = {p.relative_to(scaffold_dir): p for p in scaffold_dir.rglob("*") if p.is_file()}
+    if library_dir is not None:
+        for variant in (p for p in library_dir.rglob("*") if p.is_file()):
+            relative = variant.relative_to(library_dir)
+            if relative not in sources:
+                raise ScaffoldMarkerError(f"library file {relative.as_posix()} replaces no scaffold file")
+            sources[relative] = variant
+    return sources
+
+
+def _write(
+    out: Path, chosen: set[str], scaffold_dir: Path, vendored: dict[str, bytes], library_dir: Path | None = None
+) -> list[Path]:
     written: list[Path] = []
-    for source in sorted(p for p in scaffold_dir.rglob("*") if p.is_file()):
-        relative = source.relative_to(scaffold_dir)
+    for relative, source in sorted(_sources(scaffold_dir, library_dir).items()):
         if SKIPPED_FOLDERS.intersection(relative.parts) or (_is_node_only(relative) and "node" not in chosen):
             continue
         target = out / relative
@@ -323,9 +354,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("dest", type=Path, help="empty or new directory to write into")
     parser.add_argument("--python", action="store_true", help="include the shared Python CI job")
     parser.add_argument("--node", action="store_true", help="include the Next.js starter app and its Node CI job")
+    parser.add_argument(
+        "--library",
+        action="store_true",
+        help="use the ready-when-green caller without pull_request_target (hosted runners only), for libraries",
+    )
     args = parser.parse_args(argv)
     try:
-        written = instantiate(args.dest, python=args.python, node=args.node)
+        written = instantiate(args.dest, python=args.python, node=args.node, library=args.library)
     except NoVariantError:
         sys.stderr.write("choose at least one variant: --python, --node\n")
         return 2

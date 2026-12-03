@@ -51,7 +51,8 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
    means the path or a workflow file could not be used. The check reads files only: no network, no token.
 7. Make `ci-ok` the one required status check of the repository.
 8. Before copying `ready-when-green.yml`, read the repository's `AGENTS.md` for bans on the `pull_request_target`
-   trigger or on the secrets it uses; the caller is meant to run from the default branch with a token.
+   trigger or on the secrets it uses; the caller is meant to run from the default branch with a token. A library
+   (public-bound, takes fork pull requests, or bans `pull_request_target`) instantiates with `--library`, see below.
 9. Set the secrets and variables the review needs before merging: it is on by default, and the shared workflow
    fails early, naming what is missing, if they are not there. `skills/set-up-ci-flows` in `ci-workflows` walks through it.
 
@@ -60,8 +61,7 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 - Every workflow file the scaffold has exists (`ci.yml`, `claude-code-review.yml`).
 - Every `uses:` of `ci-workflows` (job level or step level; owner and repository are compared without regard
   to case) and every `tooling-ref` is one and the same 40-character commit. A branch or tag is drift, and so
-  are two different commits. The check enforces one consistent pin within the repo. It does not compare that
-  commit with the scaffold's, so a repo consistently on an older commit conforms; bump it as described below.
+  are two different commits. A repo's pin that is not the scaffold's is drift too (see "Staying in sync").
 - Each caller passes the inputs this repo requires of it. Requiring `tooling-ref` is this repo's policy, so
   the tooling is pinned with the workflow (the shared Python workflow itself defaults it to empty). The inputs are
   `tooling-ref` and, for the review loop, `infisical-domain`, `infisical-project-slug` and the two
@@ -147,6 +147,76 @@ Secrets kept inside Infisical cannot be seen from GitHub and are not checked.
 need, the secrets of their `secret-source`, a hosted `runs-on` that is not the selector, no checkout, the
 `allowed-bots` of the review caller). A repo that adopted before they existed has none, and stays green: the check
 only prints a `note:`. Add `--require-ci-apps` to make a missing caller an error (the `starter` job here does).
+
+## Staying in sync with the scaffold
+
+The scaffold is the source. `ci_conformance.py` compares a checkout's three CI app callers
+(`claude-code-review.yml`, `dispatch-ready-issues.yml`, `ready-when-green.yml`) with it, as parsed YAML (not text):
+
+- the pin: the commit of every `uses:` and `tooling-ref` against the scaffold's;
+- each job's `if` (the gate) and `needs`, the triggers (`on:`, with its events and their types), the names of the
+  `with` inputs and the secrets (`secrets: inherit` passes any), and the values of `secret-source` and `ci-check`;
+- a job or trigger that is missing, or one the scaffold does not have.
+
+Not compared beyond the rules above: the runner, test and setup commands (`setup-command`, `extra-allowed-tools`
+and the other optional inputs), the Infisical values read from variables, `tooling-ref` (it follows the pin) and the
+list in `allowed-bots`. A caller that is missing is not drift unless `--require-ci-apps` is set.
+
+### Re-syncing
+
+1. Change the scaffold first (`scaffold/app/`, and `scaffold/library/` if the library variant changes too) and merge
+   it here. Adopting repos never get a change before the scaffold has it.
+2. Then one pull request per adopting repo: instantiate into an empty directory
+   (`uv run python scripts/instantiate_scaffold.py /tmp/ci-instance --python`, plus `--node` or `--library` as the
+   repo needs), copy over the callers, keep the repo's own commands and variables, and run the check on the result.
+3. `uv run python scripts/ci_conformance.py /path/to/checkout` prints one difference per line, each with the
+   `workflow`, `field` and `value` to use if the difference is meant to stay. Exit 0 is in sync, 1 is drift, 2 means a
+   file could not be read. `--json` prints `{repo, status, error, drift: [{file, difference, field, value}], notes}`
+   (status is `in-sync`, `drift` or `unreadable`) for a report; a file that could not be read is never reported as drift.
+
+### The deviations file
+
+A repo allows a difference in `.github/ci-app-deviations.yml`, a list. Each entry allows one exact difference:
+
+```yaml
+- workflow: claude-code-review.yml        # one of the three callers
+  field: jobs.review.if                   # see below
+  value: "${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' && (...) }}"   # the repo's own value, as the check prints it
+  reason: Opt-in review until the secrets are set.
+```
+
+`field` is `pin`, `on.<event>`, `jobs.<job>` (the job as a whole: value `absent` or `present`), `jobs.<job>.if`,
+`jobs.<job>.needs`, `jobs.<job>.with.<input>` or `jobs.<job>.secrets.<NAME>`. `value` is the repo's side: its
+`if`, the commit for `pin`, the rendered trigger for `on.<event>`, `absent` for something the repo lacks, `present`
+for an extra job or secret. It is drift when an entry has an empty reason, a field or workflow that does not exist,
+other keys, or no difference to allow any more (remove it when the repo catches up). A file that is not YAML makes the
+check exit 2.
+
+The file can never allow: turning the dispatcher or ready-when-green on by default (their `if` must keep
+`vars.<NAME> == 'true'`), a `uses:` that calls another workflow, a `tooling-ref` that differs from the `uses:` pin (use
+`pin`, which moves both), a ref that is not a 40-character commit, or `allowed-bots` with a wildcard.
+
+### The library profile
+
+A library (public-bound, takes fork pull requests, or bans `pull_request_target`) says so, and the check never infers
+it: `instantiate_scaffold.py DEST --python --library` replaces `ci.yml`, `claude-code-review.yml` and
+`ready-when-green.yml` with the files of `scaffold/library/` (no runner selector, no `pull_request_target`,
+GitHub-hosted runners only) and writes `.github/ci-app-deviations.yml` with `profile: library` and no deviations. In
+the file, the list of entries then sits under `deviations:`:
+
+```yaml
+profile: library
+deviations: []
+```
+
+A repo with that profile is compared with the library files and conforms with no entry. It is drift when a library has
+a `pull_request_target` trigger in any workflow, a job calling `select-runner.yml`, a job whose runner is not a
+GitHub-hosted `ubuntu-*` label, or `CI_RUNS_ON` or a `self-hosted` label anywhere; no entry can allow these. Its `ci-ok`
+gate fails on `failure` or `cancelled` over `needs.*.result` (there is no selector result to test). A repo without
+the profile is an app, however its callers look: an app that drops `pull_request_target` from `ready-when-green.yml`
+is drift. The ready-when-green of a library has no `pull_request_target`, so a label added after CI has finished waits
+for the next CI run, or the workflow is started by hand. Per-repo inputs such as `python-version` of the dispatcher
+are never drift.
 
 ## Bumping the pin
 

@@ -6,8 +6,7 @@ list means the callers conform. What it requires, compared with the scaffold:
 - every workflow file the scaffold has exists under `.github/workflows/`;
 - every job-level and step-level `uses:` of `datacrew-space/ci-workflows` (owner and repository compared
   without regard to case) and every `tooling-ref` in the checkout names one and the same 40-character commit
-  (a branch or tag is drift, and so are two different commits); the check does not compare that commit with
-  the scaffold's, so a repo consistently on an older commit conforms;
+  (a branch or tag is drift, and so are two different commits);
 - each caller job passes the inputs this repo requires of it (see REQUIRED_INPUTS), and the review caller
   passes both Infisical secrets, by name or with `secrets: inherit`;
 - `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared
@@ -41,7 +40,18 @@ list means the callers conform. What it requires, compared with the scaffold:
 - a `review-off-notice` job in `claude-code-review.yml`, if present, runs on a hosted `ubuntu-<version>` label, has
   `permissions: {}`, calls nothing and checks nothing out.
 
+- the three CI app callers (`claude-code-review.yml`, `dispatch-ready-issues.yml`, `ready-when-green.yml`) are also
+  compared, as parsed YAML, with the scaffold's: the pin (the commit differs from the scaffold's), each job's `if`
+  and `needs`, the triggers, the `with` inputs (names; the values of `secret-source` and `ci-check`) and the secret
+  names. Values meant to vary per repo (runner, commands, Infisical values, `tooling-ref`, `allowed-bots`) are not
+  compared beyond the rules above. `ready-when-green.yml` without `pull_request_target` is compared with the
+  library files, `scaffold/library/`, when the repo states `profile: library` in its deviations file (never inferred).
+  A repo states an allowed difference in `.github/ci-app-deviations.yml`
+  (see `docs/adopting-ci.md`); an entry without a reason, with an unknown field, or that matches no difference is
+  drift, and some differences can never be allowed (see `_never_allowed`).
+
 A workflow file that is empty or has no `uses:` of ci-workflows is skipped; one that is not YAML raises.
+Exit codes of the command: 0 in sync, 1 drift, 2 could not read. `--json` prints the result as JSON.
 """
 
 import argparse
@@ -119,6 +129,39 @@ APP_SECRETS = {
 APP_BOT = {DISPATCH_FILE: "ci-implementer", READY_FILE: "ci-review-orchestrator"}
 HOSTED_PINNED_JSON = re.compile(r'"ubuntu-(?:latest|\d\d\.\d\d)"')  # the JSON a `runs-on` input takes
 HOSTED_PINNED = re.compile(r"ubuntu-(?:latest|\d\d\.\d\d)")
+REVIEW_FILE = "claude-code-review.yml"
+COMPARED_FILES = (REVIEW_FILE, DISPATCH_FILE, READY_FILE)
+DEVIATIONS = Path(".github") / "ci-app-deviations.yml"
+LIBRARY_SCAFFOLD = "library"  # beside the app scaffold: variants of single callers, chosen with `--library`
+ABSENT = "absent"
+PRESENT = "present"
+# Inputs a repo may set that the scaffold only shows in a comment (or per variant): never required, never extra.
+OPTIONAL_INPUTS = frozenset(
+    {
+        "responder-bot-login",
+        "responder-bot-id",
+        "base-branch",
+        "protected-paths-extra",
+        "reviewer-agent",
+        "responder-agent",
+        "push-runs-on",
+        "setup-command",
+        "extra-allowed-tools",
+        "uv-version",
+        "agent-prompt",
+        "owner-handle",
+        "dispatch-limit",
+        "python-version",
+    }
+)
+# Inputs that must be present but whose value is the repo's own (pin and runner have their own rules).
+VALUE_FREE_INPUTS = frozenset({"tooling-ref", "runs-on", "infisical-domain", "infisical-project-slug", "allowed-bots"})
+FIELD = re.compile(r"pin|on\.[\w-]+|jobs\.[\w-]+(?:\.(?:if|needs)|\.with\.[\w-]+|\.secrets\.\w+)?")
+DEVIATION_KEYS = frozenset({"workflow", "field", "value", "reason"})
+PROFILES = ("app", "library")  # `library`: hosted runners only, no pull_request_target, no runner selector
+PROFILE_KEYS = frozenset({"profile", "deviations"})
+LIBRARY_GATE_CONDITION = "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+LIBRARY_GATE_CONDITIONS = (LIBRARY_GATE_CONDITION, "${{ " + LIBRARY_GATE_CONDITION + " }}")
 REVIEW_GATE = re.compile(r"\bvars\.CI_CODE_REVIEWER_ENABLED\s*(?:!=\s*'false'|==\s*'true')")
 NOTICE_JOB = "review-off-notice"
 NOTICE_FILE = "claude-code-review.yml"
@@ -140,6 +183,19 @@ class WorkflowParseError(ConformanceError):
 class Drift:
     file: str
     difference: str
+    field: str | None = None  # the deviations-file field that would allow this difference, if any can
+    value: str | None = None  # and the value that entry needs
+
+
+@dataclass(frozen=True)
+class Difference:
+    """One difference between a caller and the scaffold, before the deviations file is applied."""
+
+    workflow: str
+    field: str
+    value: str
+    text: str
+    allowable: bool = True
 
 
 def _load(path: Path, display: str) -> dict:
@@ -161,7 +217,7 @@ def _jobs(workflow: dict) -> dict[str, dict]:
     return {name: job for name, job in jobs.items() if isinstance(job, dict)}
 
 
-def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
+def _check_gate(display: str, jobs: dict[str, dict], library: bool = False) -> list[Drift]:
     gate = jobs.get(GATE_JOB)
     if gate is None:
         return [Drift(display, f"no `{GATE_JOB}` job")]
@@ -171,12 +227,13 @@ def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
     if not ALWAYS.fullmatch(str(gate.get("if", "")).strip()):
         drift.append(Drift(display, f"`{GATE_JOB}` does not run exactly `if: always()`"))
     steps = [step for step in gate.get("steps") or [] if isinstance(step, dict)]
-    failing = [step for step in steps if " ".join(str(step.get("if", "")).split()) in GATE_CONDITIONS]
+    conditions = LIBRARY_GATE_CONDITIONS if library else GATE_CONDITIONS
+    failing = [step for step in steps if " ".join(str(step.get("if", "")).split()) in conditions]
     if not failing:
         drift.append(
             Drift(
                 display,
-                f"`{GATE_JOB}` has no step with the exact condition `{GATE_CONDITION}`"
+                f"`{GATE_JOB}` has no step with the exact condition `{conditions[0]}`"
                 " (failing on `failure` and `cancelled` over `needs.*.result`)",
             )
         )
@@ -264,6 +321,25 @@ def _check_runners(
             drift.append(Drift(display, f"job `{name}` does not take its runner from the selector: use {wanted}"))
         elif value == allowed[0] and SELECTOR_JOB not in _needs(job):
             drift.append(Drift(display, f"job `{name}` uses the selector output but does not need `{SELECTOR_JOB}`"))
+    return drift
+
+
+def _check_hosted_only(
+    display: str, jobs: dict[str, dict], is_gate_file: bool, is_notice_file: bool = False
+) -> list[Drift]:
+    """Library profile: no selector, and every job that runs code is on a GitHub-hosted `ubuntu-*` label."""
+    drift: list[Drift] = []
+    for name, job in jobs.items():
+        if _target(job) == SELECTOR_TARGET:
+            drift.append(Drift(display, f"job `{name}` calls {SELECTOR_TARGET}: the library profile is hosted-only"))
+            continue
+        if (name == GATE_JOB and is_gate_file) or (name == NOTICE_JOB and is_notice_file):
+            continue
+        runs, value, _ = _runner_source(job, _target(job))
+        if runs and not (value is not None and (HOSTED_PINNED.fullmatch(value) or HOSTED_PINNED_JSON.fullmatch(value))):
+            drift.append(
+                Drift(display, f"job `{name}` is not on a GitHub-hosted label (library profile), but `{value}`")
+            )
     return drift
 
 
@@ -380,7 +456,7 @@ def _ci_workflow_name(repo: Path) -> str | None:
 
 
 def _check_app_caller(
-    display: str, file: str, workflow: dict, jobs: dict[str, dict], ci_name: str | None
+    display: str, file: str, workflow: dict, jobs: dict[str, dict], ci_name: str | None, library: bool = False
 ) -> list[Drift]:
     """A dispatcher or ready-when-green caller: off by default, the permissions and secrets the shared jobs need."""
     drift: list[Drift] = []
@@ -444,7 +520,7 @@ def _check_app_caller(
         listed = runs.get("workflows") if isinstance(runs, dict) else None
         if ci_name is not None and (not isinstance(listed, list) or ci_name not in listed):
             drift.append(Drift(display, f"`workflow_run` does not list the CI workflow `{ci_name}`"))
-        if not isinstance(_triggers(workflow).get("pull_request_target"), dict):
+        if not isinstance(_triggers(workflow).get("pull_request_target"), dict) and not library:
             drift.append(Drift(display, "no `pull_request_target` trigger (label and ready_for_review)"))
     if any(isinstance(step, dict) and "uses" in step for job in jobs.values() for step in job.get("steps") or []):
         drift.append(
@@ -476,6 +552,324 @@ def _check_allowed_bots(repo: Path, present: list[str]) -> list[Drift]:
     return drift
 
 
+def _canon(value: object) -> object:
+    """A value with lists of scalars sorted and strings squashed, so equal YAML renders equally."""
+    if isinstance(value, dict):
+        return {str(key): _canon(item) for key, item in value.items()}
+    if isinstance(value, list):
+        items = [_canon(item) for item in value]
+        return sorted(items, key=str) if all(isinstance(item, str) for item in items) else items
+    return _squash(value) if isinstance(value, str) else value
+
+
+def _render(value: object) -> str:
+    return json.dumps(_canon(value), sort_keys=True)
+
+
+def _event_configs(workflow: dict) -> dict[str, str]:
+    """Event name -> its rendered configuration, from any of the three forms `on:` takes."""
+    triggers = workflow.get("on", workflow.get(True))
+    if isinstance(triggers, str):
+        return {triggers: _render(None)}
+    if isinstance(triggers, list):
+        return {str(event): _render(None) for event in triggers}
+    if isinstance(triggers, dict):
+        return {str(event): _render(config) for event, config in triggers.items()}
+    return {}
+
+
+def _job_pins(workflow: dict) -> set[str]:
+    """Every ci-workflows ref and `tooling-ref` of a file."""
+    refs: set[str] = set()
+    for job in _jobs(workflow).values():
+        match = USES.match(str(job.get("uses", "")))
+        if match is not None:
+            refs.add(match.group(2))
+        inputs = job.get("with")
+        if isinstance(inputs, dict) and "tooling-ref" in inputs:
+            refs.add(str(inputs["tooling-ref"]))
+        for step in job.get("steps") or []:
+            step_match = USES.match(str(step.get("uses", ""))) if isinstance(step, dict) else None
+            if step_match is not None:
+                refs.add(step_match.group(2))
+    return refs
+
+
+def _target(job: dict) -> str | None:
+    match = USES.match(str(job.get("uses", "")))
+    return match.group(1).lower().removeprefix(WORKFLOW_PATH) if match is not None else None
+
+
+def _secret_names(job: dict) -> set[str] | None:
+    """The secret names a job passes; None for `secrets: inherit`, which passes every one."""
+    secrets = job.get("secrets")
+    if secrets == INHERIT:
+        return None
+    return {str(name) for name in secrets} if isinstance(secrets, dict) else set()
+
+
+def _compare_job(file: str, name: str, repo_job: dict, scaffold_job: dict) -> list[Difference]:
+    found: list[Difference] = []
+    where = f"job `{name}`"
+    if _target(repo_job) != _target(scaffold_job):
+        found.append(
+            Difference(
+                file,
+                f"jobs.{name}.uses",
+                str(repo_job.get("uses")),
+                f"{where} calls {_target(repo_job)}, the scaffold calls {_target(scaffold_job)}",
+                allowable=False,
+            )
+        )
+    repo_if, scaffold_if = _squash(repo_job.get("if", ABSENT)), _squash(scaffold_job.get("if", ABSENT))
+    if repo_if != scaffold_if:
+        gate = f"vars.{APP_ENABLE_VARIABLE[file]} == 'true'" if file in APP_ENABLE_VARIABLE else None
+        found.append(
+            Difference(
+                file,
+                f"jobs.{name}.if",
+                repo_if,
+                f"{where} `if` is `{repo_if}`, the scaffold's is `{scaffold_if}`",
+                allowable=gate is None or gate in repo_if,
+            )
+        )
+    repo_needs, scaffold_needs = ",".join(sorted(_needs(repo_job))), ",".join(sorted(_needs(scaffold_job)))
+    if repo_needs != scaffold_needs:
+        found.append(
+            Difference(
+                file,
+                f"jobs.{name}.needs",
+                repo_needs or ABSENT,
+                f"{where} needs `{repo_needs or '-'}`, the scaffold's needs `{scaffold_needs or '-'}`",
+            )
+        )
+    return (
+        found
+        + _compare_inputs(file, name, repo_job, scaffold_job)
+        + _compare_secrets(file, name, repo_job, scaffold_job)
+    )
+
+
+def _compare_inputs(file: str, name: str, repo_job: dict, scaffold_job: dict) -> list[Difference]:
+    repo_with = repo_job.get("with") if isinstance(repo_job.get("with"), dict) else {}
+    scaffold_with = scaffold_job.get("with") if isinstance(scaffold_job.get("with"), dict) else {}
+    found: list[Difference] = []
+    for key in sorted(set(scaffold_with) - set(repo_with) - OPTIONAL_INPUTS):
+        found.append(
+            Difference(
+                file, f"jobs.{name}.with.{key}", ABSENT, f"job `{name}` lacks input `{key}`, which the scaffold passes"
+            )
+        )
+    for key in sorted(set(repo_with) - set(scaffold_with) - OPTIONAL_INPUTS):
+        value = _squash(repo_with[key])
+        found.append(
+            Difference(
+                file, f"jobs.{name}.with.{key}", value, f"job `{name}` passes input `{key}` the scaffold does not"
+            )
+        )
+    for key in sorted((set(scaffold_with) & set(repo_with)) - OPTIONAL_INPUTS - VALUE_FREE_INPUTS):
+        repo_value, scaffold_value = _squash(repo_with[key]), _squash(scaffold_with[key])
+        if repo_value != scaffold_value:
+            found.append(
+                Difference(
+                    file,
+                    f"jobs.{name}.with.{key}",
+                    repo_value,
+                    f"job `{name}` input `{key}` is `{repo_value}`, the scaffold's is `{scaffold_value}`",
+                )
+            )
+    bots = str(repo_with.get("allowed-bots", ""))
+    if any("*" in bot for bot in bots.split(",")):
+        found.append(
+            Difference(
+                file,
+                f"jobs.{name}.with.allowed-bots",
+                _squash(bots),
+                f"job `{name}` `allowed-bots` has a wildcard; list the bots' logins",
+                allowable=False,
+            )
+        )
+    return found
+
+
+def _compare_secrets(file: str, name: str, repo_job: dict, scaffold_job: dict) -> list[Difference]:
+    repo_names, scaffold_names = _secret_names(repo_job), _secret_names(scaffold_job)
+    if repo_names is None or scaffold_names is None:
+        return []
+    found = [
+        Difference(file, f"jobs.{name}.secrets.{secret}", ABSENT, f"job `{name}` does not pass secret `{secret}`")
+        for secret in sorted(scaffold_names - repo_names)
+    ]
+    return found + [
+        Difference(
+            file,
+            f"jobs.{name}.secrets.{secret}",
+            PRESENT,
+            f"job `{name}` passes secret `{secret}`, which the scaffold does not",
+        )
+        for secret in sorted(repo_names - scaffold_names)
+    ]
+
+
+def _compare_workflow(file: str, repo_workflow: dict, scaffold_workflow: dict) -> list[Difference]:
+    found: list[Difference] = []
+    repo_events, scaffold_events = _event_configs(repo_workflow), _event_configs(scaffold_workflow)
+    for event in sorted(set(repo_events) | set(scaffold_events)):
+        if repo_events.get(event) != scaffold_events.get(event):
+            found.append(
+                Difference(
+                    file,
+                    f"on.{event}",
+                    repo_events.get(event, ABSENT),
+                    f"trigger `{event}` is {repo_events.get(event, 'missing')},"
+                    f" the scaffold's is {scaffold_events.get(event, 'missing')}",
+                )
+            )
+    repo_jobs, scaffold_jobs = _jobs(repo_workflow), _jobs(scaffold_workflow)
+    for name in sorted(set(scaffold_jobs) - set(repo_jobs)):
+        found.append(Difference(file, f"jobs.{name}", ABSENT, f"job `{name}` is missing; the scaffold has it"))
+    for name in sorted(set(repo_jobs) - set(scaffold_jobs)):
+        found.append(Difference(file, f"jobs.{name}", PRESENT, f"job `{name}` is not in the scaffold"))
+    for name in sorted(set(repo_jobs) & set(scaffold_jobs)):
+        found += _compare_job(file, name, repo_jobs[name], scaffold_jobs[name])
+    repo_pins, scaffold_pins = _job_pins(repo_workflow), _job_pins(scaffold_workflow)
+    if len(repo_pins) == 1 and len(scaffold_pins) == 1:
+        (repo_pin,), (scaffold_pin,) = repo_pins, scaffold_pins
+        if SHA.fullmatch(repo_pin) and repo_pin != scaffold_pin:
+            found.append(
+                Difference(file, "pin", repo_pin, f"pinned to {repo_pin}, the scaffold's pin is {scaffold_pin}")
+            )
+    return found
+
+
+def _scaffold_file(scaffold_dir: Path, name: str, profile: str) -> Path | None:
+    """The scaffold file a repo of `profile` is compared with: the library profile's own where there is one."""
+    library = scaffold_dir.parent / LIBRARY_SCAFFOLD / WORKFLOWS / name
+    app = scaffold_dir / WORKFLOWS / name
+    if profile == "library" and library.is_file():
+        return library
+    return app if app.is_file() else None
+
+
+@dataclass(frozen=True)
+class Deviation:
+    workflow: str
+    field: str
+    value: str
+    reason: str
+
+
+def _never_allowed(workflow: str, field: str, value: str) -> str | None:
+    """Why a deviation can never be allowed, or None."""
+    if field == "pin" and not SHA.fullmatch(value):
+        return "an unpinned ref is never allowed"
+    if re.fullmatch(r"jobs\.[\w-]+\.with\.tooling-ref", field):
+        return "`tooling-ref` follows the pin; use field `pin`"
+    if re.fullmatch(r"jobs\.[\w-]+\.with\.allowed-bots", field) and any("*" in bot for bot in value.split(",")):
+        return "`allowed-bots` with a wildcard is never allowed"
+    if workflow in APP_ENABLE_VARIABLE and re.fullmatch(r"jobs\.[\w-]+\.if", field):
+        if f"vars.{APP_ENABLE_VARIABLE[workflow]} == 'true'" not in value:
+            return f"{workflow} must stay off unless `vars.{APP_ENABLE_VARIABLE[workflow]} == 'true'`"
+    return None
+
+
+def _read_config(repo: Path) -> tuple[str, list[Deviation], list[Drift]]:
+    """The profile and the valid entries of the deviations file, and a drift for each bad part.
+
+    The file is a list of entries (profile `app`), or a mapping `{profile: app|library, deviations: [...]}`.
+    """
+    path = repo / DEVIATIONS
+    if not path.is_file():
+        return "app", [], []
+    display = DEVIATIONS.as_posix()
+    data = _load_list(path, display)
+    drift: list[Drift] = []
+    profile = "app"
+    if isinstance(data, dict):
+        if not set(data) <= PROFILE_KEYS:
+            drift.append(Drift(display, "a mapping may have only the keys `profile` and `deviations`"))
+        profile = data.get("profile", "app")
+        if profile not in PROFILES:
+            drift.append(Drift(display, f"unknown profile `{profile}`; one of {', '.join(PROFILES)}"))
+            profile = "app"
+        data = data.get("deviations") or []
+    valid, bad = _read_entries(data, display)
+    return profile, valid, drift + bad
+
+
+def _read_entries(entries: object, display: str) -> tuple[list[Deviation], list[Drift]]:
+    valid: list[Deviation] = []
+    drift: list[Drift] = []
+    if not isinstance(entries, list):
+        return [], [Drift(display, "must be a list of {workflow, field, value, reason}")]
+    for number, entry in enumerate(entries, start=1):
+        label = f"entry {number}"
+        if not isinstance(entry, dict) or set(entry) != DEVIATION_KEYS:
+            drift.append(Drift(display, f"{label} must have exactly the keys workflow, field, value and reason"))
+            continue
+        workflow, field, value, reason = (entry[key] for key in ("workflow", "field", "value", "reason"))
+        if not all(isinstance(item, str) for item in (workflow, field, value)):
+            drift.append(Drift(display, f"{label}: workflow, field and value must be strings (quote the value)"))
+        elif not isinstance(reason, str) or not reason.strip():
+            drift.append(Drift(display, f"{label} ({workflow} {field}) has no reason"))
+        elif workflow not in COMPARED_FILES:
+            drift.append(Drift(display, f"{label}: unknown workflow `{workflow}`; one of {', '.join(COMPARED_FILES)}"))
+        elif not FIELD.fullmatch(field):
+            drift.append(Drift(display, f"{label}: unknown field `{field}`"))
+        elif (why := _never_allowed(workflow, field, value)) is not None:
+            drift.append(Drift(display, f"{label} ({workflow} {field}) is not allowed: {why}"))
+        else:
+            valid.append(Deviation(workflow, field, value, reason.strip()))
+    return valid, drift
+
+
+def _load_list(path: Path, display: str) -> object:
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    except (yaml.YAMLError, UnicodeDecodeError) as error:
+        raise WorkflowParseError(f"{display} cannot be parsed: {error}") from error
+
+
+def _compare_callers(
+    repo: Path, scaffold_dir: Path, profile: str, deviations: list[Deviation], drift: list[Drift]
+) -> list[Drift]:
+    """Compare the three CI app callers with the scaffold, then apply the deviations file."""
+    used: set[Deviation] = set()
+    for name in COMPARED_FILES:
+        path = repo / WORKFLOWS / name
+        if not path.is_file():
+            continue
+        display = (WORKFLOWS / name).as_posix()
+        repo_workflow = _load(path, display)
+        scaffold_file = _scaffold_file(scaffold_dir, name, profile)
+        if scaffold_file is None:
+            continue
+        for difference in _compare_workflow(name, repo_workflow, _load(scaffold_file, scaffold_file.name)):
+            allowing = [
+                item
+                for item in deviations
+                if (item.workflow, item.field, item.value) == (name, difference.field, difference.value)
+            ]
+            if difference.allowable and allowing:
+                used.update(allowing)
+                continue
+            how = (
+                f" (to allow it: workflow `{name}`, field `{difference.field}`, value `{difference.value}`, and a reason)"
+                if difference.allowable
+                else " (this can never be allowed)"
+            )
+            drift.append(Drift(display, difference.text + how, difference.field, difference.value))
+    drift += [
+        Drift(
+            DEVIATIONS.as_posix(),
+            f"entry for {item.workflow} `{item.field}` = `{item.value}` matches no difference: remove it",
+        )
+        for item in deviations
+        if item not in used
+    ]
+    return drift
+
+
 def notes(repo_path: Path) -> list[str]:
     """One line per optional CI-app caller the checkout does not have. These are not drift."""
     repo = Path(repo_path)
@@ -494,6 +888,8 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
     repo = Path(repo_path)
     if not repo.is_dir():
         raise NotACheckoutError(f"{repo} is not a directory")
+    profile, deviations, config_drift = _read_config(repo)
+    library = profile == "library"
     drift: list[Drift] = []
     for scaffold_file in sorted((scaffold_dir / WORKFLOWS).glob("*.y*ml")):
         if scaffold_file.name in APP_CALLERS and not require_apps:
@@ -515,10 +911,14 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
         required = REQUIRED_CALLS.get(path.name)
         if required is not None and required not in called:
             drift.append(Drift(display, f"no job calls {required} of ci-workflows"))
-        if path.name in SELECTOR_FILES:
+        if library and "pull_request_target" in _event_configs(workflow):
+            drift.append(Drift(display, "the library profile has no `pull_request_target` trigger"))
+        if path.name in SELECTOR_FILES and not library:
             drift += _check_selector(display, jobs)
         if path.name in APP_CALLERS:
-            drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo))
+            drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo), library)
+        elif library:
+            drift += _check_hosted_only(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
         else:
             drift += _check_runners(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
         drift += _check_no_direct_runner(display, workflow)
@@ -526,9 +926,28 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
             drift += _check_notice(display, jobs)
             drift += _check_review_gate(display, jobs)
         if path.name == GATE_FILE:
-            drift += _check_gate(display, jobs)
+            drift += _check_gate(display, jobs, library)
     present = [file for file in APP_CALLERS if (repo / WORKFLOWS / file).is_file()]
-    return drift + _check_allowed_bots(repo, present) + _check_pins(pins)
+    return (
+        drift
+        + _check_allowed_bots(repo, present)
+        + _check_pins(pins)
+        + _compare_callers(repo, scaffold_dir, profile, deviations, config_drift)
+    )
+
+
+def _report(repo: Path, drift: list[Drift], missing: list[str], error: str | None) -> dict:
+    status = "unreadable" if error else ("drift" if drift else "in-sync")
+    return {
+        "repo": str(repo),
+        "status": status,
+        "error": error,
+        "drift": [
+            {"file": item.file, "difference": item.difference, "field": item.field, "value": item.value}
+            for item in drift
+        ],
+        "notes": missing,
+    }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -539,13 +958,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="also require dispatch-ready-issues.yml and ready-when-green.yml (off by default: older adopters lack them)",
     )
+    parser.add_argument("--json", action="store_true", help="print the result as JSON (exit codes are the same)")
     args = parser.parse_args(argv)
     try:
         drift = check(args.repo, require_apps=args.require_ci_apps)
         missing = [] if args.require_ci_apps else notes(args.repo)
     except ConformanceError as error:
-        sys.stderr.write(f"{error}\n")
+        if args.json:
+            sys.stdout.write(json.dumps(_report(args.repo, [], [], str(error)), indent=2) + "\n")
+        else:
+            sys.stderr.write(f"{error}\n")
         return 2
+    if args.json:
+        sys.stdout.write(json.dumps(_report(args.repo, drift, missing, None), indent=2) + "\n")
+        return 1 if drift else 0
     for line in missing:
         sys.stderr.write(f"note: {line}\n")
     if not drift:

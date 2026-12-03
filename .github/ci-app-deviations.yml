@@ -1,0 +1,17 @@
+# Differences between this repo's callers and scaffold/app/, each with its reason. See docs/adopting-ci.md.
+- workflow: claude-code-review.yml
+  field: jobs.review-off-notice
+  value: absent
+  reason: The reviewer is opt-in here (CI_CODE_REVIEWER_ENABLED == 'true'), so there is no off state to announce.
+- workflow: claude-code-review.yml
+  field: jobs.runner.if
+  value: "${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}"
+  reason: Opt-in review gate, as for the review job; this repo has not moved to on-by-default.
+- workflow: claude-code-review.yml
+  field: jobs.review.if
+  value: "${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}"
+  reason: Opt-in review gate; ci_apps_status.py reads the gate from the caller, so both styles work.
+- workflow: claude-code-review.yml
+  field: jobs.review.with.allowed-bots
+  value: absent
+  reason: This repo has no dispatcher or ready-when-green caller, so no App's pull requests need listing.
