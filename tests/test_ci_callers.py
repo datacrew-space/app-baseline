@@ -43,20 +43,16 @@ def test_review_caller_turns_the_responder_on():
     assert _responder_problem(ROOT) is None
 
 
-@pytest.mark.parametrize(
-    "replacement",
-    ["", "      push-runs-on: '\"ubuntu-latest\"'
-", "      push-runs-on: ${{ needs.runner.outputs.runs-on }}
-"],
-)
-def test_responder_check_fails_when_the_responder_would_stay_off(tmp_path, replacement):
-    text = (WORKFLOWS / "claude-code-review.yml").read_text(encoding="utf-8")
-    line = "      push-runs-on: '\"ubuntu-24.04\"'
-"
-    assert text.count(line) == 1
+@pytest.mark.parametrize("value", [None, '"ubuntu-latest"', "${{ needs.runner.outputs.runs-on }}"])
+def test_responder_check_fails_when_the_responder_would_stay_off(tmp_path, value):
+    workflow = yaml.safe_load((WORKFLOWS / "claude-code-review.yml").read_text(encoding="utf-8"))
+    inputs = workflow["jobs"]["review"]["with"]
+    del inputs["push-runs-on"]
+    if value is not None:
+        inputs["push-runs-on"] = value
     target = tmp_path / ".github" / "workflows"
     target.mkdir(parents=True)
-    (target / "claude-code-review.yml").write_text(text.replace(line, replacement), encoding="utf-8")
+    (target / "claude-code-review.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
     assert _responder_problem(tmp_path) is not None
 
 
