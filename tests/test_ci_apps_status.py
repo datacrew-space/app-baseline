@@ -39,10 +39,20 @@ ALL_VARIABLES = {
 class FakeGh:
     """Answers `gh api` by path. A value is stdout; an int is a failure with that HTTP status."""
 
-    def __init__(self, files, *, secrets=None, org_secrets=None, variables=None, org_variables=None, fail=None):
+    def __init__(
+        self,
+        files,
+        *,
+        owner_type="Organization",
+        secrets=None,
+        org_secrets=None,
+        variables=None,
+        org_variables=None,
+        fail=None,
+    ):
         self.calls: list[list[str]] = []
         self.answers: dict[str, object] = {
-            f"repos/{REPO}": REPO,
+            f"repos/{REPO}": owner_type,
             f"repos/{REPO}/contents/{WORKFLOWS}": "\n".join(files),
             f"repos/{REPO}/actions/secrets": "\n".join(secrets if secrets is not None else ALL_SECRETS),
             f"repos/{REPO}/actions/organization-secrets": "\n".join(org_secrets or [])
@@ -250,3 +260,32 @@ def test_review_caller_present_but_off_is_its_own_state_and_warns_about_skipped_
 def test_a_missing_secret_with_the_switch_on_is_plain_off(callers):
     secrets = [s for s in ALL_SECRETS if s != "INFISICAL_CLIENT_ID"]
     assert {r.app: r.state for r in status(REPO, FakeGh(callers, secrets=secrets))}["review"] == "OFF"
+
+
+def test_422_on_organization_endpoints_means_none_for_a_user_owner(callers):
+    fake = FakeGh(
+        callers,
+        owner_type="User",
+        fail={
+            f"repos/{REPO}/actions/organization-variables": 422,
+            f"repos/{REPO}/actions/organization-secrets": 422,
+        },
+    )
+    assert set(_states(status(REPO, fake)).values()) == {"ON"}
+
+
+@pytest.mark.parametrize("endpoint", ["organization-variables", "organization-secrets"])
+def test_422_for_an_organization_owner_stays_unknown(callers, endpoint):
+    fake = FakeGh(callers, owner_type="Organization", fail={f"repos/{REPO}/actions/{endpoint}": 422})
+    assert set(_states(status(REPO, fake)).values()) == {"UNKNOWN"}
+
+
+@pytest.mark.parametrize("code", [403, 500])
+def test_other_failures_stay_unknown_for_a_user_owner(callers, code):
+    fake = FakeGh(callers, owner_type="User", fail={f"repos/{REPO}/actions/organization-variables": code})
+    assert set(_states(status(REPO, fake)).values()) == {"UNKNOWN"}
+
+
+def test_422_on_a_repository_endpoint_is_unknown_even_for_a_user_owner(callers):
+    fake = FakeGh(callers, owner_type="User", fail={f"repos/{REPO}/actions/variables": 422})
+    assert set(_states(status(REPO, fake)).values()) == {"UNKNOWN"}

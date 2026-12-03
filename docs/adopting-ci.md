@@ -100,7 +100,7 @@ calls of shared workflows pass `runs-on: ${{ needs.runner.outputs.runs-on }}`. `
 
 The scaffold only holds the callers. Creating the Apps, storing their keys and setting variables is the owner's
 work, and the setup skills of `ci-workflows` walk through it: `skills/set-up-ci-flows` and
-`skills/connect-secrets-manager` (once datacrew-space/ci-workflows PR 115 lands; it is open today). Do not copy
+`skills/connect-secrets-manager` (both are in the `ci-workflows` repository). Do not copy
 their steps here. The order, in plain words:
 
 1. Create and install the GitHub Apps on the repository.

@@ -64,9 +64,10 @@ class BadRepositoryError(StatusError):
 class GhCallError(StatusError):
     """A `gh api` call failed. `not_found` is true for HTTP 404 only."""
 
-    def __init__(self, path: str, detail: str, *, not_found: bool) -> None:
+    def __init__(self, path: str, detail: str, *, not_found: bool, status: int | None = None) -> None:
         super().__init__(f"{path}: {detail}")
         self.not_found = not_found
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -108,22 +109,29 @@ def _api(run: Runner, path: str, *extra: str) -> str:
     if done.returncode != 0:
         # Only the first line of gh's message: it names the HTTP status, and never carries a value we read.
         detail = (done.stderr.strip().splitlines() or ["gh failed"])[0]
-        raise GhCallError(path, detail, not_found="HTTP 404" in done.stderr)
+        found = re.search(r"HTTP (\d{3})", done.stderr)
+        code = int(found.group(1)) if found else None
+        raise GhCallError(path, detail, not_found=code == 404, status=code)
     return done.stdout
 
 
-def _names(run: Runner, path: str, key: str, *, org: bool) -> set[str]:
+def _no_org_values(error: GhCallError, personal: bool) -> bool:
+    """An organization endpoint that has no values to give: 404, or 422 when the owner is a personal account."""
+    return error.not_found or (error.status == 422 and personal)
+
+
+def _names(run: Runner, path: str, key: str, *, org: bool, personal: bool) -> set[str]:
     """Names listed at `path` (under `key`). For an organization endpoint a 404 means there are none."""
     try:
         text = _api(run, path, "--paginate", "--jq", f".{key}[].name")
     except GhCallError as error:
-        if org and error.not_found:
+        if org and _no_org_values(error, personal):
             return set()
         raise
     return {line.strip() for line in text.splitlines() if line.strip()}
 
 
-def _variables(run: Runner, repo: str) -> dict[str, str]:
+def _variables(run: Runner, repo: str, personal: bool) -> dict[str, str]:
     """Variable name -> value, organization ones first so a repository variable of the same name wins."""
     found: dict[str, str] = {}
     for path, org in (
@@ -133,7 +141,7 @@ def _variables(run: Runner, repo: str) -> dict[str, str]:
         try:
             text = _api(run, path, "--paginate", "--jq", ".variables[] | [.name, .value] | @tsv")
         except GhCallError as error:
-            if org and error.not_found:
+            if org and _no_org_values(error, personal):
                 continue
             raise
         for line in text.splitlines():
@@ -143,9 +151,9 @@ def _variables(run: Runner, repo: str) -> dict[str, str]:
     return found
 
 
-def _secrets(run: Runner, repo: str) -> set[str]:
-    return _names(run, f"repos/{repo}/actions/organization-secrets", "secrets", org=True) | _names(
-        run, f"repos/{repo}/actions/secrets", "secrets", org=False
+def _secrets(run: Runner, repo: str, personal: bool) -> set[str]:
+    return _names(run, f"repos/{repo}/actions/organization-secrets", "secrets", org=True, personal=personal) | _names(
+        run, f"repos/{repo}/actions/secrets", "secrets", org=False, personal=personal
     )
 
 
@@ -243,7 +251,7 @@ def status(repo: str, run: Runner = run_gh) -> list[Status]:
     if not REPO_NAME.fullmatch(repo):
         raise BadRepositoryError(f"{repo!r} is not OWNER/REPO")
     try:
-        _api(run, f"repos/{repo}", "--jq", ".full_name")
+        personal = _api(run, f"repos/{repo}", "--jq", ".owner.type").strip() == "User"
         texts = _workflow_texts(run, repo)
     except GhCallError as error:
         return [Status(app, UNKNOWN, str(error)) for app, _, _ in APPS]
@@ -256,9 +264,9 @@ def status(repo: str, run: Runner = run_gh) -> list[Status]:
             continue
         try:
             if "variables" not in context:
-                context["variables"] = _variables(run, repo)
+                context["variables"] = _variables(run, repo, personal)
             if "secrets" not in context:
-                context["secrets"] = _secrets(run, repo)
+                context["secrets"] = _secrets(run, repo, personal)
         except GhCallError as error:
             results.append(Status(app, UNKNOWN, str(error)))
             continue
