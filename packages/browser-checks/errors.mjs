@@ -20,3 +20,12 @@ export class ServerTimeoutError extends ServerStartError {}
 
 /** Chrome could not be launched. */
 export class BrowserLaunchError extends BrowserChecksError {}
+
+/** A check ran longer than its timeout. */
+export class CheckTimeoutError extends BrowserChecksError {}
+
+/** An unhandled rejection or uncaught exception, attributed to the check that was running. */
+export class StrayError extends BrowserChecksError {}
+
+/** The checks file could not be loaded. */
+export class ChecksFileError extends BrowserChecksError {}

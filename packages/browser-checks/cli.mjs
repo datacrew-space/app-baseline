@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // browser-checks <checks-file.mjs> [--only name]... [--screenshots dir]
 // Exit 0: every check passed. 1: a check failed. 2: usage or setup error (bad file, server or Chrome did not start).
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { BrowserChecksError, UsageError } from "./errors.mjs";
+import { BrowserChecksError, ChecksFileError } from "./errors.mjs";
 import { isMain } from "./is-main.mjs";
 import { runChecks } from "./runner.mjs";
 
 const USAGE = `Usage: browser-checks <checks-file.mjs> [--only <name>]... [--screenshots <dir>]
 
-The checks file exports: checks (required), and server or servers (+ targets), screenshotsDir.
+The checks file exports: checks (required), server or servers (+ targets), and optionally screenshotsDir,
+checkTimeoutMs, chromePath and launchArgs.
 Exit codes: 0 all checks passed, 1 a check failed, 2 usage or setup error.`;
 
 /** A relative `cwd` in a checks file means "next to the checks file", whatever folder the command runs in. */
@@ -41,8 +43,7 @@ export async function main(argv, { out = console.log, err = console.error } = {}
     try {
       spec = await import(pathToFileURL(file).href);
     } catch (error) {
-      if (error.code === "ERR_MODULE_NOT_FOUND" && error.message.includes(file)) throw new UsageError(`checks file not found: ${file}`, { cause: error });
-      throw error;
+      throw new ChecksFileError(existsSync(file) ? `could not load ${file}: ${error.stack ?? error}` : `checks file not found: ${file}`, { cause: error });
     }
     const results = await runChecks({
       server: anchorCwd(spec.server, dirname(file)),
@@ -51,6 +52,9 @@ export async function main(argv, { out = console.log, err = console.error } = {}
       checks: spec.checks,
       screenshotsDir: parsed.values.screenshots ?? spec.screenshotsDir,
       only: parsed.values.only,
+      checkTimeoutMs: spec.checkTimeoutMs,
+      chromePath: spec.chromePath,
+      launchArgs: spec.launchArgs,
       log: out,
     });
     const failed = results.filter((result) => !result.ok).length;
@@ -61,7 +65,9 @@ export async function main(argv, { out = console.log, err = console.error } = {}
       err(`browser-checks: ${error.message}`);
       return 2;
     }
-    throw error;
+    // Anything else is a bug in the harness or in the checks file's own code; exit 2, never 1, which means "a check failed".
+    err(`browser-checks: unexpected ${error?.stack ?? error}`);
+    return 2;
   }
 }
 

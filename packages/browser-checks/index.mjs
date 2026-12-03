@@ -1,3 +1,13 @@
-export { BrowserChecksError, BrowserLaunchError, ServerExitedError, ServerStartError, ServerTimeoutError, UsageError } from "./errors.mjs";
+export {
+  BrowserChecksError,
+  BrowserLaunchError,
+  CheckTimeoutError,
+  ChecksFileError,
+  ServerExitedError,
+  ServerStartError,
+  ServerTimeoutError,
+  StrayError,
+  UsageError,
+} from "./errors.mjs";
 export { runChecks } from "./runner.mjs";
-export { freePort, startServer } from "./server.mjs";
+export { canBind, freePort, startServer } from "./server.mjs";

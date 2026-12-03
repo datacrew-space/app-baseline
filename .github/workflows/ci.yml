@@ -90,7 +90,8 @@ jobs:
       - run: npm run build
       - run: npm run test:next
 
-  # The browser checks package's own tests, which drive real Chrome (on the runner image) against a fixture server.
+  # The browser checks package: its own tests (real Chrome, a fixture server), then the same harness against real
+  # `next dev`, `next start` (Next 16) and `vite` (Vite 8), which installs them from the registry.
   browser-checks:
     needs: runner
     runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}
@@ -111,6 +112,7 @@ jobs:
           cache-dependency-path: packages/browser-checks/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: npm run test:apps
 
   # The single required status check. It lives in the caller, not in the reusable workflow, so the
   # check name stays `ci-ok`. `if: always()` runs it even when a needed job failed, where a skipped

@@ -18,7 +18,8 @@
     "*.mjs"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:apps": "node --test --test-timeout=900000 app-check/*.test.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.56.0"

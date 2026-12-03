@@ -98,9 +98,9 @@ export const checks = [{ name: "home", run: async ({ open }) => { await open(); 
     copyFileSync(fixturePath, join(dir, "app.mjs"));
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "npm-app", private: true, scripts: { serve: "node app.mjs" } }));
     const file = join(app, "npm.mjs");
-    writeFileSync(file, `export const server = { command: "npm", args: ["run", "serve", "--silent", "--", "--port", "{port}"], cwd: "./npm-app", readyTimeoutMs: 30000 };
+    writeFileSync(file, `export const server = { command: "npm", args: ["run", "serve", "--silent", "--", "--port", "{port}", "--label", "two words & more"], cwd: "./npm-app", readyTimeoutMs: 30000 };
 export const screenshotsDir = "shots-npm";
-export const checks = [{ name: "home", run: async ({ open, shot }) => { const page = await open(); await shot("home", page); } }];`);
+export const checks = [{ name: "home", run: async ({ open, shot }) => { const page = await open("label"); if ((await page.locator("h1").innerText()) !== "two words & more") throw new Error("the argument arrived as " + (await page.locator("h1").innerText())); await shot("home", page); } }];`);
     const result = sh(bin, [file], app);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /PASS {2}home/);
@@ -112,5 +112,33 @@ export const checks = [{ name: "home", run: async ({ open, shot }) => { const pa
     assert.equal(result.status, 2, result.stdout + result.stderr);
     assert.match(result.stderr, /could not launch Chrome/);
     assert.match(result.stderr, /no-such-chrome/);
+  });
+
+  it("exits 2 and prints the error when the checks file cannot be loaded", () => {
+    const syntax = join(app, "syntax.mjs");
+    writeFileSync(syntax, "export const checks = [;\n");
+    const syntaxResult = sh(bin, [syntax], app);
+    assert.equal(syntaxResult.status, 2, syntaxResult.stdout + syntaxResult.stderr);
+    assert.match(syntaxResult.stderr, /could not load/);
+    assert.match(syntaxResult.stderr, /SyntaxError/);
+
+    const imports = join(app, "imports.mjs");
+    writeFileSync(imports, 'import "./does-not-exist.mjs";\nexport const checks = [];\n');
+    const importResult = sh(bin, [imports], app);
+    assert.equal(importResult.status, 2, importResult.stdout + importResult.stderr);
+    assert.match(importResult.stderr, /does-not-exist/);
+
+    const throws = join(app, "throws.mjs");
+    writeFileSync(throws, 'throw new Error("config exploded");\n');
+    const throwResult = sh(bin, [throws], app);
+    assert.equal(throwResult.status, 2, throwResult.stdout + throwResult.stderr);
+    assert.match(throwResult.stderr, /config exploded/);
+  });
+
+  it("exits 2 when one --only name matches nothing, even if another does", () => {
+    const file = checksFile("partial.mjs", `export const checks = [{ name: "good", run: async () => {} }];`);
+    const result = sh(bin, [file, "--only", "good", "--only", "nope"], app);
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.match(result.stderr, /nope/);
   });
 });
