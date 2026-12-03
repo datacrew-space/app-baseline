@@ -617,3 +617,16 @@ def test_off_notice_job_on_a_self_hosted_label_is_named(instance):
         "    runs-on: [linux]\n    timeout-minutes: 2",
     )
     assert "must run steps on a hosted" in _differences(check(instance), _file("claude-code-review.yml"))
+
+
+def test_review_gate_that_is_off_unless_true_is_recognised(instance):
+    for _ in range(2):  # the runner job and the review job
+        _edit(instance, "claude-code-review.yml", "!= 'false' &&", "== 'true' &&")
+    assert check(instance) == []
+
+
+@pytest.mark.parametrize("gate", ["vars.CI_CODE_REVIEWER_ENABLED", "vars.CI_CODE_REVIEWER_ENABLED == 'maybe'", "true"])
+def test_review_gate_that_is_not_recognised_is_named(instance, gate):
+    _edit(instance, "claude-code-review.yml", "vars.CI_CODE_REVIEWER_ENABLED != 'false' &&", f"{gate} &&")
+    _edit(instance, "claude-code-review.yml", "vars.CI_CODE_REVIEWER_ENABLED != 'false' &&", f"{gate} &&")
+    assert "gate is not recognised" in _differences(check(instance), ".github/workflows/claude-code-review.yml")

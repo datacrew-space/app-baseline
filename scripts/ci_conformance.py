@@ -25,7 +25,10 @@ list means the callers conform. What it requires, compared with the scaffold:
   was cancelled, over `needs.*.result`, so no hand-kept result list can fall behind `needs`. That step's
   condition is exactly `needs.runner.result != 'success' || contains(needs.*.result, 'failure') ||
   contains(needs.*.result, 'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`;
-- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`;
+- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`, and each such job's
+  `if` carries a gate the status script can read: `vars.CI_CODE_REVIEWER_ENABLED != 'false'` (on unless set to
+  `false`, the scaffold's) or `vars.CI_CODE_REVIEWER_ENABLED == 'true'` (off unless set to `true`, older adopters');
+  anything else is drift, because the status script could not tell whether the reviewer is on;
 - the two optional CI-app callers, `dispatch-ready-issues.yml` and `ready-when-green.yml`, are checked when they
   exist: every job calls the matching shared workflow, is off unless `vars.ISSUE_DISPATCH_ENABLED` /
   `vars.READY_WHEN_GREEN_ENABLED` is `'true'`, grants the permissions the shared jobs need, passes `tooling-ref`
@@ -116,6 +119,7 @@ APP_SECRETS = {
 APP_BOT = {DISPATCH_FILE: "ci-implementer", READY_FILE: "ci-review-orchestrator"}
 HOSTED_PINNED_JSON = re.compile(r'"ubuntu-(?:latest|\d\d\.\d\d)"')  # the JSON a `runs-on` input takes
 HOSTED_PINNED = re.compile(r"ubuntu-(?:latest|\d\d\.\d\d)")
+REVIEW_GATE = re.compile(r"\bvars\.CI_CODE_REVIEWER_ENABLED\s*(?:!=\s*'false'|==\s*'true')")
 NOTICE_JOB = "review-off-notice"
 NOTICE_FILE = "claude-code-review.yml"
 
@@ -343,6 +347,24 @@ def _check_notice(display: str, jobs: dict[str, dict]) -> list[Drift]:
     return drift
 
 
+def _check_review_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
+    """Each job that calls the shared review has an `if` whose gate on CI_CODE_REVIEWER_ENABLED is recognised."""
+    drift: list[Drift] = []
+    for name, job in jobs.items():
+        match = USES.match(str(job.get("uses", "")))
+        if match is None or match.group(1).lower().removeprefix(WORKFLOW_PATH) != "claude-code-review.yml":
+            continue
+        if not REVIEW_GATE.search(_squash(job.get("if", ""))):
+            drift.append(
+                Drift(
+                    display,
+                    f"job `{name}` gate is not recognised: its `if` must contain"
+                    " `vars.CI_CODE_REVIEWER_ENABLED != 'false'` (on unless false) or `== 'true'` (off unless true)",
+                )
+            )
+    return drift
+
+
 def _triggers(workflow: dict) -> dict:
     """The `on:` mapping (YAML 1.1 reads the key `on` as the boolean True)."""
     triggers = workflow.get("on", workflow.get(True))
@@ -502,6 +524,7 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
         drift += _check_no_direct_runner(display, workflow)
         if path.name == NOTICE_FILE:
             drift += _check_notice(display, jobs)
+            drift += _check_review_gate(display, jobs)
         if path.name == GATE_FILE:
             drift += _check_gate(display, jobs)
     present = [file for file in APP_CALLERS if (repo / WORKFLOWS / file).is_file()]

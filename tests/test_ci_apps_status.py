@@ -205,8 +205,7 @@ def test_legacy_variable_is_accepted_and_called_the_old_name(callers):
 
 
 def test_old_variable_set_but_caller_reads_the_new_name_is_off(callers):
-    variables = {k: v for k, v in ALL_VARIABLES.items() if k != "CI_CODE_REVIEWER_ENABLED"}
-    variables["CLAUDE_REVIEW_ENABLED"] = "true"
+    variables = {**ALL_VARIABLES, "CI_CODE_REVIEWER_ENABLED": "false", "CLAUDE_REVIEW_ENABLED": "true"}
     result = {r.app: r for r in status(REPO, FakeGh(callers, variables=variables))}["review"]
     assert result.state == "CALLER PRESENT, OFF"
     assert "CLAUDE_REVIEW_ENABLED is set" in result.detail
@@ -251,7 +250,7 @@ def test_gh_missing_is_unknown(monkeypatch, callers):
 
 
 def test_review_caller_present_but_off_is_its_own_state_and_warns_about_skipped_passes(callers):
-    variables = {k: v for k, v in ALL_VARIABLES.items() if k != "CI_CODE_REVIEWER_ENABLED"}
+    variables = {**ALL_VARIABLES, "CI_CODE_REVIEWER_ENABLED": "false"}
     result = {r.app: r for r in status(REPO, FakeGh(callers, variables=variables))}["review"]
     assert result.state == "CALLER PRESENT, OFF"
     assert "skipped review still counts as a pass in GitHub" in result.line()
@@ -289,3 +288,86 @@ def test_other_failures_stay_unknown_for_a_user_owner(callers, code):
 def test_422_on_a_repository_endpoint_is_unknown_even_for_a_user_owner(callers):
     fake = FakeGh(callers, owner_type="User", fail={f"repos/{REPO}/actions/variables": 422})
     assert set(_states(status(REPO, fake)).values()) == {"UNKNOWN"}
+
+
+def _review(callers, **kwargs):
+    return {r.app: r for r in status(REPO, FakeGh(callers, **kwargs))}["review"]
+
+
+def _without_reviewer(variables=None):
+    return {k: v for k, v in (variables or ALL_VARIABLES).items() if k != "CI_CODE_REVIEWER_ENABLED"}
+
+
+def _old_style(callers):
+    """The review caller as it was before: off unless the variable is `true`."""
+    key = f"{WORKFLOWS}/claude-code-review.yml"
+    text = callers[key].replace("!= 'false'", "== 'true'")
+    return {**callers, key: text}
+
+
+def test_review_unset_means_on(callers):
+    result = _review(callers, variables=_without_reviewer())
+    assert result.state == "ON"
+    assert "on by default" in result.detail
+
+
+@pytest.mark.parametrize("value", ["true", "", "yes", "anything"])
+def test_review_is_on_for_any_value_but_false(callers, value):
+    assert _review(callers, variables={**ALL_VARIABLES, "CI_CODE_REVIEWER_ENABLED": value}).state == "ON"
+
+
+def test_review_false_means_off(callers):
+    result = _review(callers, variables={**ALL_VARIABLES, "CI_CODE_REVIEWER_ENABLED": "false"})
+    assert result.state == "CALLER PRESENT, OFF"
+    assert "variable CI_CODE_REVIEWER_ENABLED is false" in result.detail
+
+
+def test_old_style_caller_and_unset_means_off(callers):
+    result = _review(_old_style(callers), variables=_without_reviewer())
+    assert result.state == "CALLER PRESENT, OFF"
+    assert "variable CI_CODE_REVIEWER_ENABLED is not true" in result.detail
+
+
+def test_old_style_caller_and_true_means_on(callers):
+    assert _review(_old_style(callers)).state == "ON"
+
+
+def test_dispatcher_and_ready_stay_off_when_unset(callers):
+    variables = {
+        k: v for k, v in ALL_VARIABLES.items() if k not in ("ISSUE_DISPATCH_ENABLED", "READY_WHEN_GREEN_ENABLED")
+    }
+    states = _states(status(REPO, FakeGh(callers, variables=variables)))
+    assert states["dispatcher"] == states["ready-when-green"] == "CALLER PRESENT, OFF"
+
+
+@pytest.mark.parametrize("gate", ["vars.CI_CODE_REVIEWER_ENABLED", "vars.CI_CODE_REVIEWER_ENABLED == 'maybe'"])
+def test_an_unrecognised_gate_is_unknown(callers, gate):
+    key = f"{WORKFLOWS}/claude-code-review.yml"
+    text = callers[key].replace("vars.CI_CODE_REVIEWER_ENABLED != 'false'", gate)
+    result = _review({**callers, key: text}, variables=_without_reviewer())
+    assert result.state == "UNKNOWN"
+    assert "not recognised" in result.detail
+    assert ci_apps_status.exit_code([result]) == 2
+
+
+def test_a_gate_with_both_polarities_is_unknown(callers):
+    key = f"{WORKFLOWS}/claude-code-review.yml"
+    commented = callers[key] + "\n# if: ${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' }}\n"
+    assert _review({**callers, key: commented}).state == "ON"  # a comment does not count
+    gate = "review-off-notice:\n    if: vars.CI_CODE_REVIEWER_ENABLED == 'true'"
+    both = callers[key].replace("review-off-notice:", gate, 1)
+    assert _review({**callers, key: both}).state == "UNKNOWN"
+
+
+def test_on_by_default_with_missing_secret_and_variable_names_what_to_add(callers):
+    secrets = [s for s in ALL_SECRETS if s != "INFISICAL_CLIENT_SECRET"]
+    variables = {k: v for k, v in _without_reviewer().items() if k != "INFISICAL_PROJECT_SLUG"}
+    result = _review(callers, secrets=secrets, variables=variables)
+    assert result.state == "OFF"
+    assert "secret INFISICAL_CLIENT_SECRET not found: add it" in result.detail
+    assert "variable INFISICAL_PROJECT_SLUG not set: add it" in result.detail
+
+
+def test_a_failed_variables_read_stays_unknown_for_the_unset_default(callers):
+    fake = FakeGh(callers, fail={f"repos/{REPO}/actions/variables": 403})
+    assert _states(status(REPO, fake))["review"] == "UNKNOWN"
