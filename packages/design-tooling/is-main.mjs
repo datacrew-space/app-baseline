@@ -6,5 +6,12 @@ import { fileURLToPath } from "node:url";
 export function isMain(moduleUrl) {
   const entry = process.argv[1];
   if (!entry) return false;
-  return realpathSync(entry) === realpathSync(fileURLToPath(moduleUrl));
+  let entryPath;
+  try {
+    entryPath = realpathSync(entry);
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+  return entryPath === realpathSync(fileURLToPath(moduleUrl));
 }
