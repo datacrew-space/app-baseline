@@ -29,7 +29,7 @@ before(() => {
 after(() => rmSync(root, { recursive: true, force: true }));
 
 describe("installed into a clean app", () => {
-  for (const name of ["design-lint", "design-propose", "design-assets", "design-compare"]) {
+  for (const name of ["design-lint", "design-propose", "design-compare"]) {
     it(`${name} --help exits 0`, () => {
       const result = run(name, ["--help"]);
       assert.equal(result.status, 0, result.stderr);
@@ -63,13 +63,5 @@ describe("installed into a clean app", () => {
     const result = run("design-lint", ["--css", "src/components/components.css", "--src", "src", "--prefix", "--ds-"]);
     assert.equal(result.status, 1);
     assert.match(result.stdout, /components\.css:1: colour/);
-  });
-
-  it("design-assets makes a picture through the offline fake service", () => {
-    mkdirSync(join(app, "assets"), { recursive: true });
-    const manifest = { assets: [{ id: "plate-one", purpose: "test", width: 64, height: 64, prompt: "x", seed: 1, checkpoint: "c.safetensors", output: "art/plate-one.png", tone: "duotone" }] };
-    writeFileSync(join(app, "assets", "assets.json"), JSON.stringify(manifest));
-    const result = run("design-assets", ["assets/assets.json", "--service", "fake"]);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
   });
 });

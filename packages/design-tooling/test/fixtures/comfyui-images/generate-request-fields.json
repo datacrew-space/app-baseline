@@ -1,1 +1,0 @@
-["prompt","negative_prompt","width","height","steps","cfg_scale","seed","checkpoint","lora_name","lora_trigger_word","lora_strength","additional_loras","pipeline","clip_name1","clip_name2","vae_name","flux_guidance","dual_clip","qa"]
