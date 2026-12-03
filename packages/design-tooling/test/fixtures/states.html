@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: interaction states</title>
+    <style>
+      body { margin: 0; padding: 24px; font-family: Georgia, serif; background: rgb(255, 250, 245); }
+      button { font: inherit; padding: 8px 16px; border: 0; border-radius: 8px; margin: 8px; }
+      .primary { background: rgb(122, 92, 255); color: rgb(255, 255, 255); }
+      .primary:hover { background: rgb(100, 70, 230); }
+      .primary:focus-visible { outline: 3px solid rgb(255, 165, 0); outline-offset: 2px; }
+      .primary:active { background: rgb(80, 50, 200); color: rgb(255, 255, 0); }
+      .primary:disabled { background: rgb(200, 200, 200); color: rgb(120, 120, 120); opacity: 0.5; cursor: not-allowed; }
+      /* A slow transition: the captured hover value must be the settled one, not a mid-way blend. */
+      .slow { background: rgb(0, 0, 0); color: rgb(255, 255, 255); transition: background-color 150ms linear; }
+      .slow:hover { background: rgb(255, 0, 0); }
+      /* A link that changes nothing on hover. */
+      a { color: rgb(10, 20, 30); text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <button class="primary">Primary</button>
+    <button class="primary" disabled>Primary disabled</button>
+    <button class="slow">Slow</button>
+    <a href="#x">Plain link</a>
+  </body>
+</html>

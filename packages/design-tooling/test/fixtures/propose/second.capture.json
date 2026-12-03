@@ -1,0 +1,23 @@
+{
+  "schema": "diesel.design-capture/1",
+  "capturedAt": "2026-01-02T00:00:00.000Z",
+  "page": { "origin": "https://synthetic-two.invalid", "viewport": { "width": 1280, "height": 800 } },
+  "coverage": { "elementsVisited": 50, "elementCap": 6000, "capReached": false, "unreadableSheets": 0, "customPropertiesWithheld": 0 },
+  "colors": {
+    "background": [{ "value": "rgb(251, 248, 244)", "weight": 10000 }],
+    "text": [{ "value": "rgb(43, 42, 40)", "weight": 100 }],
+    "border": []
+  },
+  "typography": {
+    "families": [{ "value": "\"Body Face\", sans-serif", "weight": 100 }],
+    "styles": [
+      { "family": "\"Body Face\", sans-serif", "size": "15px", "weight": "400", "lineHeight": "22.5px", "letterSpacing": "normal", "textTransform": "none", "textWeight": 100 }
+    ]
+  },
+  "spacing": [{ "value": "16px", "weight": 10 }],
+  "radius": [],
+  "shadow": [],
+  "customProperties": {},
+  "components": { "button": [], "link": [], "input": [], "heading": [], "image": [] },
+  "landmarks": []
+}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an element leaves the page during the capture</title>
+    <style>
+      body { margin: 0; padding: 24px; }
+      button { font: inherit; padding: 8px 16px; border: 0; margin: 8px; background: rgb(0, 0, 0); color: rgb(255, 255, 255); }
+      /* The first button transitions when hovered; the page reacts to that by dropping the second one. */
+      #first { transition: background-color 100ms linear; }
+      #first:hover { background: rgb(255, 0, 0); }
+      #third:hover { background: rgb(0, 0, 255); }
+    </style>
+  </head>
+  <body>
+    <button id="first">First</button>
+    <button id="second">Second (removed mid-run)</button>
+    <button id="third">Third</button>
+    <script>
+      document.addEventListener("transitionend", () => document.getElementById("second")?.remove(), { once: true });
+    </script>
+  </body>
+</html>

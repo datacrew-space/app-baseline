@@ -1,0 +1,13 @@
+{
+  "provider": "Anthropic messages",
+  "requestedModel": "claude-sonnet-5-5",
+  "servedModel": "claude-sonnet-5-5",
+  "generated": "2026-11-23",
+  "brief": "A screen for a rainy Sunday afternoon: something calm to start with, then a few things to try after.",
+  "finishReason": "end_turn",
+  "usage": {
+    "promptTokens": 1781,
+    "completionTokens": 231
+  },
+  "note": "live-screen.openui is the reply as received, with one trailing newline added. It has not been edited."
+}

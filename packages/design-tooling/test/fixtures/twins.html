@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: disabled controls and their enabled twins</title>
+    <style>
+      body { margin: 0; padding: 24px; }
+      button { font: inherit; padding: 8px 16px; margin: 8px; border: 0; }
+      .filled { background: rgb(0, 0, 200); color: rgb(255, 255, 255); }
+      .ghost { background: rgb(255, 255, 255); color: rgb(0, 0, 0); }
+      .ghost.is-off { opacity: 0.4; cursor: not-allowed; }
+      .lone.is-off { opacity: 0.4; }
+      input { font: inherit; margin: 8px; }
+    </style>
+  </head>
+  <body>
+    <button class="filled">Filled</button>
+    <button class="ghost">Ghost</button>
+    <button class="ghost is-off" disabled>Ghost off</button>
+    <button class="lone is-off" disabled>No twin</button>
+    <input type="checkbox" />
+    <input type="text" disabled />
+  </body>
+</html>
