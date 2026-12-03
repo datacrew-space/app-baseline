@@ -28,6 +28,34 @@ def test_review_job_is_off_unless_variable_is_true():
     assert "vars.CLAUDE_REVIEW_ENABLED == 'true'" in review["jobs"]["review"]["if"]
 
 
+def _responder_problem(directory: Path) -> str | None:
+    """The shared workflow leaves the responder off when `push-runs-on` is missing or equals `runs-on`."""
+    text = (directory / ".github" / "workflows" / "claude-code-review.yml").read_text(encoding="utf-8")
+    value = yaml.safe_load(text)["jobs"]["review"]["with"].get("push-runs-on")
+    if value is None:
+        return "push-runs-on is not set"
+    if re.fullmatch(r'"ubuntu-\d\d\.\d\d"', value) is None:
+        return f"push-runs-on is {value!r}, not a versioned GitHub-hosted label"
+    return None
+
+
+def test_review_caller_turns_the_responder_on():
+    assert _responder_problem(ROOT) is None
+
+
+@pytest.mark.parametrize("value", [None, '"ubuntu-latest"', "${{ needs.runner.outputs.runs-on }}"])
+def test_responder_check_fails_when_the_responder_would_stay_off(tmp_path, value):
+    workflow = yaml.safe_load((WORKFLOWS / "claude-code-review.yml").read_text(encoding="utf-8"))
+    inputs = workflow["jobs"]["review"]["with"]
+    del inputs["push-runs-on"]
+    if value is not None:
+        inputs["push-runs-on"] = value
+    target = tmp_path / ".github" / "workflows"
+    target.mkdir(parents=True)
+    (target / "claude-code-review.yml").write_text(yaml.safe_dump(workflow), encoding="utf-8")
+    assert _responder_problem(tmp_path) is not None
+
+
 def test_review_caller_takes_infisical_coordinates_from_variables():
     review = yaml.safe_load((WORKFLOWS / "claude-code-review.yml").read_text(encoding="utf-8"))
     inputs = review["jobs"]["review"]["with"]
