@@ -1,14 +1,14 @@
 "use client";
 
-import { Children, type ReactNode } from "react";
+import { Children, isValidElement, type ReactNode } from "react";
 import { useLink } from "./Link.js";
 
 /** A bordered list of rows. Pass `ListRow`s as children. */
 export function List({ children, label }: { children: ReactNode; label?: string }) {
   return (
-    <ul className="kit-list" aria-label={label}>
+    <ul className="kit-list" role="list" aria-label={label}>
       {Children.toArray(children).map((child, index) => (
-        <li key={index}>{child}</li>
+        <li key={isValidElement(child) && child.key !== null ? child.key : index}>{child}</li>
       ))}
     </ul>
   );

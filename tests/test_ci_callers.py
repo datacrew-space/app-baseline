@@ -218,4 +218,4 @@ def test_ui_kit_job_is_gated_and_runs_the_package_checks():
     job = workflow["jobs"]["ui-kit"]
     assert job["defaults"]["run"]["working-directory"] == "packages/ui-kit"
     commands = [step["run"] for step in job["steps"] if "run" in step]
-    assert commands == ["npm ci", "npm run typecheck", "npm test", "npm run build"]
+    assert commands == ["npm ci", "npm run typecheck", "npm test", "npm run build", "npm run test:next"]

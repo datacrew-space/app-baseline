@@ -1,6 +1,7 @@
 // One block per component: what it renders, what it does when used, and how it is named for assistive
 // technology. How it looks is covered by tokens-only.test.ts.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AppShell,
@@ -336,5 +337,83 @@ describe("no component accepts a class or a style", () => {
     const root = container.firstElementChild as HTMLElement;
     expect(root.className).toBe("kit-notice");
     expect(root.getAttribute("style")).toBeNull();
+  });
+});
+
+describe("keys and roles", () => {
+  it("List and Grid keep a child's DOM node when children are reordered by their own keys", () => {
+    const rows = (order: string[]) => (
+      <List>
+        {order.map((name) => (
+          <ListRow key={name} title={name} />
+        ))}
+      </List>
+    );
+    const { rerender } = render(rows(["a", "b"]));
+    const first = screen.getByText("a").closest("li");
+    rerender(rows(["b", "a"]));
+    expect(screen.getByText("a").closest("li")).toBe(first);
+
+    const cards = (order: string[]) => (
+      <Grid>
+        {order.map((name) => (
+          <Card key={name} title={name} href={`#${name}`} />
+        ))}
+      </Grid>
+    );
+    cleanup();
+    const view = render(cards(["a", "b"]));
+    const tile = screen.getByText("a").closest("li");
+    view.rerender(cards(["b", "a"]));
+    expect(screen.getByText("a").closest("li")).toBe(tile);
+  });
+
+  it("Navigation accepts two items with the same href without a duplicate key warning", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <Navigation
+        brand="B"
+        brandHref="/"
+        items={[
+          { label: "One", href: "/same", icon: <Icon name="home" /> },
+          { label: "Two", href: "/same", icon: <Icon name="info" /> },
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("every list the kit draws has an explicit list role, since the stylesheet removes the markers", () => {
+    const { container } = render(
+      <>
+        <Grid>
+          <Card title="A" href="#a" />
+        </Grid>
+        <List>
+          <ListRow title="R" />
+        </List>
+        <Navigation brand="B" brandHref="/" items={[{ label: "One", href: "/one", icon: <Icon name="home" /> }]} />
+      </>,
+    );
+    const lists = [...container.querySelectorAll("ul")];
+    expect(lists).toHaveLength(3);
+    for (const list of lists) expect(list.getAttribute("role")).toBe("list");
+  });
+});
+
+describe("SearchField focus", () => {
+  it("returns focus to the input after the clear control is used", () => {
+    const Harness = () => {
+      const [value, setValue] = useState("box");
+      return <SearchField label="Search" value={value} onChange={setValue} />;
+    };
+    render(<Harness />);
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Search" }));
   });
 });

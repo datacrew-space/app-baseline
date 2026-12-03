@@ -10,5 +10,6 @@
     "allowJs": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "vitest.config.ts", "vitest.next.config.ts", "next-check/build.test.ts"],
+  "exclude": ["next-check/fixture"]
 }

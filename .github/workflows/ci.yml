@@ -64,7 +64,8 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  # The UI kit package: typecheck, tests (including a packed tarball installed into a clean app) and build.
+  # The UI kit package: typecheck, tests (including a packed tarball installed into a clean app), build, and a
+  # Next.js 16 and Tailwind 4 build of the packed tarball.
   ui-kit:
     needs: runner
     runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}
@@ -87,6 +88,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run test:next
 
   # The single required status check. It lives in the caller, not in the reusable workflow, so the
   # check name stays `ci-ok`. `if: always()` runs it even when a needed job failed, where a skipped

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { needsClient } from "./source-rules.js";
 
 const pkgDir = fileURLToPath(new URL("..", import.meta.url));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -58,10 +59,14 @@ describe("installed into a clean app", () => {
     for (const file of js) expect(readFileSync(file, "utf8"), file).not.toMatch(/\.css["']/);
   });
 
-  it('keeps "use client" first in every module that reads context or takes a handler', () => {
-    const dist = join(installed(), "dist", "components");
-    for (const name of ["Link.js", "Card.js", "List.js", "Navigation.js", "Button.js", "SearchField.js", "Slider.js"]) {
-      expect(readFileSync(join(dist, name), "utf8").trimStart(), name).toMatch(/^["']use client["'];?/);
+  it('keeps "use client" first in the compiled module of every source that needs it', () => {
+    const src = join(pkgDir, "src", "components");
+    const needing = readdirSync(src)
+      .filter((name) => name.endsWith(".tsx") && needsClient(readFileSync(join(src, name), "utf8")))
+      .map((name) => name.replace(/\.tsx$/, ".js"));
+    expect(needing.length).toBeGreaterThan(4);
+    for (const name of needing) {
+      expect(readFileSync(join(installed(), "dist", "components", name), "utf8").trimStart(), name).toMatch(/^["']use client["'];?/);
     }
   });
 

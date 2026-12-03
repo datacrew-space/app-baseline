@@ -12,6 +12,10 @@ const LinkContext = createContext<LinkComponent>(PlainLink);
  * Every anchor the kit renders goes through the link component given here, so a host can supply
  * `next/link` or add a path prefix. Without a provider the anchor is a plain `a`. The kit passes each
  * `href` through untouched.
+ *
+ * `component` is a function, and a function cannot cross from a Server Component to a Client Component
+ * (the Next.js App Router refuses it at build time). In Next.js, create the provider inside a file that starts
+ * with "use client" (see the README) and render that file from the server layout.
  */
 export function LinkProvider({ component, children }: { component: LinkComponent; children: ReactNode }) {
   return <LinkContext.Provider value={component}>{children}</LinkContext.Provider>;

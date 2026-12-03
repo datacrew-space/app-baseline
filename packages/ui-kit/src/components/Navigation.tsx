@@ -19,9 +19,9 @@ export function Navigation({ brand, brandHref, items }: { brand: string; brandHr
       <Link className="kit-brand" href={brandHref}>
         {brand}
       </Link>
-      <ul className="kit-nav-items">
-        {items.map((item) => (
-          <li key={item.href}>
+      <ul className="kit-nav-items" role="list">
+        {items.map((item, index) => (
+          <li key={`${index}:${item.href}`}>
             <Link className="kit-nav-item" href={item.href} aria-current={item.current ? "page" : undefined}>
               {item.icon}
               <span>{item.label}</span>
