@@ -478,3 +478,142 @@ def test_selector_input_that_is_not_the_variable_is_named(instance, file, key, v
     line = next(line for line in text[start:].splitlines() if line.strip().startswith(f"{key}:"))
     _edit(instance, file, line, f"      {key}: {value}")
     assert f"input `{key}` is not exactly" in _differences(check(instance), f".github/workflows/{file}")
+
+
+# --- the optional CI-app callers -------------------------------------------------------------------------------
+
+DISPATCH = "dispatch-ready-issues.yml"
+READY = "ready-when-green.yml"
+
+
+def _file(file: str) -> str:
+    return f".github/workflows/{file}"
+
+
+def test_fresh_instance_has_both_ci_app_callers_and_conforms_when_they_are_required(instance):
+    assert _wf(instance, DISPATCH).is_file() and _wf(instance, READY).is_file()
+    assert check(instance, require_apps=True) == []
+
+
+def test_missing_ci_app_callers_are_not_drift_unless_required(instance):
+    _wf(instance, DISPATCH).unlink()
+    _wf(instance, READY).unlink()
+    assert check(instance) == []
+    drift = check(instance, require_apps=True)
+    assert {d.file for d in drift} == {_file(DISPATCH), _file(READY)}
+    assert all("missing" in d.difference for d in drift)
+    assert len(ci_conformance.notes(instance)) == 2
+
+
+def test_cli_prints_a_note_for_a_missing_optional_caller_and_stays_green(instance, capsys):
+    _wf(instance, READY).unlink()
+    assert ci_conformance.main([str(instance)]) == 0
+    assert "ready-when-green.yml: not present" in capsys.readouterr().err
+    assert ci_conformance.main([str(instance), "--require-ci-apps"]) == 1
+
+
+def test_dispatcher_that_is_not_off_by_default_is_named(instance):
+    _edit(instance, DISPATCH, "vars.ISSUE_DISPATCH_ENABLED == 'true' && (", "true && (")
+    assert "not off unless `vars.ISSUE_DISPATCH_ENABLED == 'true'`" in _only(check(instance), DISPATCH)
+
+
+def test_ready_caller_that_is_not_off_by_default_is_named(instance):
+    _edit(instance, READY, "vars.READY_WHEN_GREEN_ENABLED == 'true' &&", "")
+    assert "not off unless `vars.READY_WHEN_GREEN_ENABLED == 'true'`" in _only(check(instance), READY)
+
+
+@pytest.mark.parametrize("scope", ["issues: write", "checks: read", "actions: read", "statuses: read"])
+def test_dispatcher_missing_a_permission_is_named(instance, scope):
+    _edit(instance, DISPATCH, f"      {scope}\n", "")
+    assert f"does not grant `{scope.replace(': ', ': ')}`" in _only(check(instance), DISPATCH)
+
+
+def test_dispatcher_pin_that_differs_is_named(instance):
+    _edit(instance, DISPATCH, "tooling-ref: ", "tooling-ref: " + "2" * 40 + " #")
+    assert any("pin" in d.difference for d in check(instance))
+
+
+def test_dispatcher_on_the_selector_runner_is_named(instance):
+    _edit(instance, DISPATCH, "runs-on: '\"ubuntu-24.04\"'", "runs-on: ${{ needs.runner.outputs.runs-on }}")
+    assert "must be a hosted label" in _only(check(instance), DISPATCH)
+
+
+def test_dispatcher_that_names_the_runner_variable_is_named(instance):
+    _edit(instance, DISPATCH, "runs-on: '\"ubuntu-24.04\"'", "runs-on: ${{ vars.CI_RUNS_ON }}")
+    out = _only(check(instance), DISPATCH)
+    assert "must be a hosted label" in out and "CI_RUNS_ON" in out
+
+
+@pytest.mark.parametrize("name", ["INFISICAL_AGENT_CLIENT_ID", "INFISICAL_CLIENT_SECRET"])
+def test_dispatcher_missing_an_infisical_secret_is_named(instance, name):
+    _edit(instance, DISPATCH, f"      {name}: ${{{{ secrets.{name} }}}}\n", "")
+    assert f"without secret `{name}`" in _only(check(instance), DISPATCH)
+
+
+def test_ready_caller_missing_infisical_coordinates_is_named(instance):
+    _edit(instance, READY, "      infisical-domain: ${{ vars.INFISICAL_DOMAIN }}\n", "")
+    assert "uses Infisical without input `infisical-domain`" in _only(check(instance), READY)
+
+
+def test_github_secret_source_needs_the_github_secrets(instance):
+    _edit(instance, READY, "      secret-source: infisical\n", "")
+    assert "without secret `READY_APP_ID`" in _only(check(instance), READY)
+
+
+def test_ready_caller_with_another_ci_workflow_name_is_named(instance):
+    _edit(instance, READY, "workflows: [CI]", "workflows: [Build]")
+    assert "does not list the CI workflow `CI`" in _only(check(instance), READY)
+
+
+def test_ready_caller_that_checks_out_pull_request_code_is_named(instance):
+    path = _wf(instance, READY)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text + "  grab:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v4\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    out = _differences(check(instance), _file(READY))
+    assert "has a step with `uses:`" in out and "calls something other than" in out
+
+
+def test_review_caller_without_the_dispatcher_bot_is_named(instance):
+    _edit(instance, "claude-code-review.yml", "ci-implementer,", "")
+    assert "lacks `ci-implementer`" in _only(check(instance), "claude-code-review.yml")
+
+
+def test_review_caller_without_the_ready_bot_is_named(instance):
+    _edit(instance, "claude-code-review.yml", ",ci-review-orchestrator", "")
+    assert "lacks `ci-review-orchestrator`" in _only(check(instance), "claude-code-review.yml")
+
+
+def test_allowed_bots_are_not_required_when_the_app_callers_are_absent(instance):
+    _wf(instance, DISPATCH).unlink()
+    _wf(instance, READY).unlink()
+    _edit(instance, "claude-code-review.yml", "      allowed-bots: ci-implementer,ci-review-orchestrator\n", "")
+    assert check(instance) == []
+
+
+def test_off_notice_job_is_judged(instance):
+    _edit(instance, "claude-code-review.yml", "    permissions: {}\n", "    permissions:\n      contents: read\n")
+    assert "must have `permissions: {}`" in _only(check(instance), "claude-code-review.yml")
+
+
+def test_off_notice_job_with_a_checkout_is_named(instance):
+    _edit(
+        instance,
+        "claude-code-review.yml",
+        "    steps:\n      - name: Say that the code reviewer is off\n",
+        "    steps:\n      - uses: actions/checkout@v4\n      - name: Say that the code reviewer is off\n",
+    )
+    assert "must not check out code" in _only(check(instance), "claude-code-review.yml")
+
+
+def test_off_notice_job_on_a_self_hosted_label_is_named(instance):
+    _edit(
+        instance,
+        "claude-code-review.yml",
+        "    runs-on: ubuntu-24.04\n    timeout-minutes: 2",
+        "    runs-on: [linux]\n    timeout-minutes: 2",
+    )
+    assert "must run steps on a hosted" in _differences(check(instance), _file("claude-code-review.yml"))

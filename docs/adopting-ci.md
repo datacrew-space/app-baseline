@@ -10,6 +10,10 @@ match. Both read the pin from the files themselves; nothing here names a host, c
 |---|---|---|
 | `.github/workflows/claude-code-review.yml`, job `runner` | the shared runner selector (`select-runner.yml`), only when the review runs | always |
 | `.github/workflows/claude-code-review.yml`, job `review` | the shared review loop, off until `CI_CODE_REVIEWER_ENABLED` is `true` | always |
+| `.github/workflows/claude-code-review.yml`, job `review-off-notice` | nothing: prints a warning on the pull request while the review is off (not a failing check) | always |
+| `.github/workflows/dispatch-ready-issues.yml` | the shared issue dispatcher: an agent builds each `ready-for-agent` issue and opens a draft PR. Off until `ISSUE_DISPATCH_ENABLED` is `true` | always |
+| `.github/workflows/ready-when-green.yml` | the shared ready-when-green: marks a labelled draft PR ready once `ci-ok` is green. Off until `READY_WHEN_GREEN_ENABLED` is `true` | always |
+| `.agents/agents/ticket-implementer.md` | nothing: the dispatcher's agent prompt, with the repo's own test commands | always |
 | `.github/workflows/ci.yml`, job `runner` | the shared runner selector (`select-runner.yml`) | always |
 | `.github/workflows/ci.yml`, job `python` | the shared Python CI (`python-ci.yml`) | the repo has Python (uv) |
 | `.github/workflows/ci.yml`, job `node` | nothing shared: a local `npm ci`, lint, test, build and browser-check job (Chrome is on the hosted image) | the repo has Node |
@@ -92,28 +96,48 @@ Every job except `ci-ok` needs `runner`. Your own jobs use `runs-on: ${{ fromJSO
 calls of shared workflows pass `runs-on: ${{ needs.runner.outputs.runs-on }}`. `docs/select-runner.md` of
 `ci-workflows` has the full rule and its limits. Setting the variables is a human step.
 
-## Where this differs from the ci-workflows onboarding
+## The four apps, in the order the owner does them
 
-`docs/onboarding.md` of `ci-workflows` has its wizard write the Infisical URL and project slug into the
-caller as literals. The scaffold does not: it reads them from repository variables, so the workflow files
-carry no host or slug and stay identical across repos. Set both variables before turning the review on:
+The scaffold only holds the callers. Creating the Apps, storing their keys and setting variables is the owner's
+work, and the setup skills of `ci-workflows` walk through it: `skills/set-up-ci-flows` and
+`skills/connect-secrets-manager` (both are in the `ci-workflows` repository). Do not copy
+their steps here. The order, in plain words:
 
-- `INFISICAL_DOMAIN`
-- `INFISICAL_PROJECT_SLUG`
+1. Create and install the GitHub Apps on the repository.
+2. Put their keys in the secrets manager, then set the repository secrets and variables the callers read.
+3. Turn the review on first (`CI_CODE_REVIEWER_ENABLED`), then ready-when-green, and the dispatcher last.
 
-If you run the wizard, replace the two literals it writes with `${{ vars.INFISICAL_DOMAIN }}` and
-`${{ vars.INFISICAL_PROJECT_SLUG }}` before committing.
+The dispatcher spends money and opens pull requests. Leaving it off may be on purpose, and switching it on needs
+the owner's yes.
 
-## Manual steps that stay with the owner
+With Infisical (what the scaffold callers use) the names are fixed, in the folder `/github`:
+`IMPLEMENTER_APP_ID`, `IMPLEMENTER_APP_PRIVATE_KEY`, `READY_APP_ID` and `READY_APP_PRIVATE_KEY`. The agent
+identity (`INFISICAL_AGENT_CLIENT_ID`/`_SECRET`) may read only `CLAUDE_CODE_OAUTH_TOKEN` (folder `/claude`); the
+other identity (`INFISICAL_CLIENT_ID`/`_SECRET`) reads the App keys. The coordinates come from the repository
+variables `INFISICAL_DOMAIN` and `INFISICAL_PROJECT_SLUG`, so the workflow files carry no host or slug. The review
+caller lists `ci-implementer` and `ci-review-orchestrator` in `allowed-bots`, so their pull requests are reviewed.
 
-The scaffold and the check do not do these, and a human sets the secrets and variables. Follow
-`docs/onboarding.md` in the `ci-workflows` repository for them:
+## Is it switched on?
 
-- Create and install the GitHub Apps on the repository.
-- Set the repository secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`.
-- Set the repository variables `INFISICAL_DOMAIN` and `INFISICAL_PROJECT_SLUG`.
-- Only to use self-hosted runners on a private repository: set `CI_RUNS_ON` and `CI_TRUSTED_ACTORS`.
-- Set the repository variable `CI_CODE_REVIEWER_ENABLED` to `true`, last, once the secrets exist.
+```
+uv run python scripts/ci_apps_status.py OWNER/REPO
+```
+
+It uses `gh` (read only) and prints one line each for the review, the dispatcher and ready-when-green:
+`ON`, `OFF: <what is missing>`, `CALLER PRESENT, OFF` (the workflow is there, its variable is not `true`),
+`NO CALLER`, or `UNKNOWN: <why>` (a failed API call is never reported as missing). It lists names only, never
+values, and counts organization secrets and variables too. The old variable `CLAUDE_REVIEW_ENABLED` is accepted
+and called the old name. Exit 0 means all three are on, 1 something is off or has no caller, 2 something is
+unknown and nothing is off. A skipped review still counts as a pass in GitHub, so while the review is off a
+pull request can merge unreviewed; the `review-off-notice` job puts a warning on each pull request to say so.
+Secrets kept inside Infisical cannot be seen from GitHub and are not checked.
+
+## Conformance of the new callers
+
+`ci_conformance.py` checks the two new callers when they exist (off by default, the permissions the shared jobs
+need, the secrets of their `secret-source`, a hosted `runs-on` that is not the selector, no checkout, the
+`allowed-bots` of the review caller). A repo that adopted before they existed has none, and stays green: the check
+only prints a `note:`. Add `--require-ci-apps` to make a missing caller an error (the `starter` job here does).
 
 ## Bumping the pin
 

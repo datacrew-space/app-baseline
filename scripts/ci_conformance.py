@@ -25,7 +25,18 @@ list means the callers conform. What it requires, compared with the scaffold:
   was cancelled, over `needs.*.result`, so no hand-kept result list can fall behind `needs`. That step's
   condition is exactly `needs.runner.result != 'success' || contains(needs.*.result, 'failure') ||
   contains(needs.*.result, 'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`;
-- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`.
+- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`;
+- the two optional CI-app callers, `dispatch-ready-issues.yml` and `ready-when-green.yml`, are checked when they
+  exist: every job calls the matching shared workflow, is off unless `vars.ISSUE_DISPATCH_ENABLED` /
+  `vars.READY_WHEN_GREEN_ENABLED` is `'true'`, grants the permissions the shared jobs need, passes `tooling-ref`
+  and the secrets of its `secret-source` (Infisical needs `infisical-domain` and `infisical-project-slug` too), runs
+  on a hosted `runs-on` that is NOT the selector's answer, and never checks out pull request code. The ready caller
+  also triggers on `workflow_run` of the workflow named in `ci.yml`. The review caller then lists the bots of the
+  Apps in `allowed-bots` (`ci-implementer` for the dispatcher, `ci-review-orchestrator` for ready-when-green).
+  A missing caller is NOT drift unless `require_apps` (`--require-ci-apps`) is set: repos that adopted before the
+  callers existed stay green, and `notes()` lists what is missing;
+- a `review-off-notice` job in `claude-code-review.yml`, if present, runs on a hosted `ubuntu-<version>` label, has
+  `permissions: {}`, calls nothing and checks nothing out.
 
 A workflow file that is empty or has no `uses:` of ci-workflows is skipped; one that is not YAML raises.
 """
@@ -74,6 +85,39 @@ REQUIRED_INPUTS = {
     "claude-code-review.yml": ("tooling-ref", "infisical-domain", "infisical-project-slug"),
 }
 REQUIRED_SECRETS = {"claude-code-review.yml": ("INFISICAL_CLIENT_ID", "INFISICAL_CLIENT_SECRET")}
+
+# The optional CI-app callers: file -> what its job must be. They are opt-in, see `check(require_apps=...)`.
+DISPATCH_FILE = "dispatch-ready-issues.yml"
+READY_FILE = "ready-when-green.yml"
+APP_CALLERS = (DISPATCH_FILE, READY_FILE)
+APP_ENABLE_VARIABLE = {DISPATCH_FILE: "ISSUE_DISPATCH_ENABLED", READY_FILE: "READY_WHEN_GREEN_ENABLED"}
+APP_PERMISSIONS = {
+    DISPATCH_FILE: {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "read",
+        "checks": "read",
+        "actions": "read",
+        "statuses": "read",
+    },
+    READY_FILE: {"contents": "read"},
+}
+APP_SECRETS = {
+    (DISPATCH_FILE, "github"): ("CLAUDE_CODE_OAUTH_TOKEN", "IMPLEMENTER_APP_ID", "IMPLEMENTER_APP_PRIVATE_KEY"),
+    (DISPATCH_FILE, "infisical"): (
+        "INFISICAL_AGENT_CLIENT_ID",
+        "INFISICAL_AGENT_CLIENT_SECRET",
+        "INFISICAL_CLIENT_ID",
+        "INFISICAL_CLIENT_SECRET",
+    ),
+    (READY_FILE, "github"): ("READY_APP_ID", "READY_APP_PRIVATE_KEY"),
+    (READY_FILE, "infisical"): ("INFISICAL_CLIENT_ID", "INFISICAL_CLIENT_SECRET"),
+}
+APP_BOT = {DISPATCH_FILE: "ci-implementer", READY_FILE: "ci-review-orchestrator"}
+HOSTED_PINNED_JSON = re.compile(r'"ubuntu-(?:latest|\d\d\.\d\d)"')  # the JSON a `runs-on` input takes
+HOSTED_PINNED = re.compile(r"ubuntu-(?:latest|\d\d\.\d\d)")
+NOTICE_JOB = "review-off-notice"
+NOTICE_FILE = "claude-code-review.yml"
 
 
 class ConformanceError(Exception):
@@ -198,11 +242,13 @@ def _runner_source(job: dict, target: str | None) -> tuple[bool, str | None, tup
     return False, None, ()
 
 
-def _check_runners(display: str, jobs: dict[str, dict], is_gate_file: bool) -> list[Drift]:
+def _check_runners(
+    display: str, jobs: dict[str, dict], is_gate_file: bool, is_notice_file: bool = False
+) -> list[Drift]:
     """Every job that runs code takes its runner from the selector, or is plain hosted `ubuntu-latest`."""
     drift: list[Drift] = []
     for name, job in jobs.items():
-        if _is_selector(name, job) or (name == GATE_JOB and is_gate_file):
+        if _is_selector(name, job) or (name == GATE_JOB and is_gate_file) or (name == NOTICE_JOB and is_notice_file):
             continue
         match = USES.match(str(job.get("uses", "")))
         target = match.group(1).lower().removeprefix(WORKFLOW_PATH) if match is not None else None
@@ -282,13 +328,154 @@ def _check_pins(pins: dict[str, set[tuple[str, str]]]) -> list[Drift]:
     return drift
 
 
-def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR) -> list[Drift]:
-    """Return the differences between the callers in `repo_path` and the scaffold; [] means it conforms."""
+def _check_notice(display: str, jobs: dict[str, dict]) -> list[Drift]:
+    """The off-notice job is allowed its own hosted runner only while it can do nothing but print."""
+    job = jobs.get(NOTICE_JOB)
+    if job is None:
+        return []
+    drift: list[Drift] = []
+    if "uses" in job or not HOSTED_PINNED.fullmatch(_squash(job.get("runs-on", ""))):
+        drift.append(Drift(display, f"job `{NOTICE_JOB}` must run steps on a hosted `ubuntu-<version>` label"))
+    if job.get("permissions") != {}:
+        drift.append(Drift(display, f"job `{NOTICE_JOB}` must have `permissions: {{}}`"))
+    if any("uses" in step for step in job.get("steps") or [] if isinstance(step, dict)) or "secrets" in job:
+        drift.append(Drift(display, f"job `{NOTICE_JOB}` must not check out code, use an action or take secrets"))
+    return drift
+
+
+def _triggers(workflow: dict) -> dict:
+    """The `on:` mapping (YAML 1.1 reads the key `on` as the boolean True)."""
+    triggers = workflow.get("on", workflow.get(True))
+    return triggers if isinstance(triggers, dict) else {}
+
+
+def _ci_workflow_name(repo: Path) -> str | None:
+    path = repo / WORKFLOWS / GATE_FILE
+    if not path.is_file():
+        return None
+    name = _load(path, f"{WORKFLOWS.as_posix()}/{GATE_FILE}").get("name")
+    return name if isinstance(name, str) else None
+
+
+def _check_app_caller(
+    display: str, file: str, workflow: dict, jobs: dict[str, dict], ci_name: str | None
+) -> list[Drift]:
+    """A dispatcher or ready-when-green caller: off by default, the permissions and secrets the shared jobs need."""
+    drift: list[Drift] = []
+    shared = file
+    calling = {
+        n: j
+        for n, j in jobs.items()
+        if (m := USES.match(str(j.get("uses", "")))) and m.group(1).lower().removeprefix(WORKFLOW_PATH) == shared
+    }
+    if not calling:
+        return [Drift(display, f"no job calls {shared} of ci-workflows")]
+    gate = f"vars.{APP_ENABLE_VARIABLE[file]} == 'true'"
+    for name, job in jobs.items():
+        if name not in calling:
+            drift.append(
+                Drift(display, f"job `{name}` calls something other than {shared}; this file holds only that caller")
+            )
+            continue
+        if gate not in _squash(job.get("if", "")):
+            drift.append(Drift(display, f"job `{name}` is not off unless `{gate}`"))
+        granted = job.get("permissions")
+        if not isinstance(granted, dict):
+            granted = {}
+        for scope, level in APP_PERMISSIONS[file].items():
+            if granted.get(scope) != level:
+                drift.append(
+                    Drift(display, f"job `{name}` does not grant `{scope}: {level}`, which the shared job needs")
+                )
+        inputs = job.get("with") or {}
+        if "tooling-ref" not in inputs:
+            drift.append(Drift(display, f"job `{name}` calls {shared} without input `tooling-ref`"))
+        runs_on = _squash(inputs.get("runs-on", ""))
+        if not HOSTED_PINNED_JSON.fullmatch(runs_on):
+            drift.append(
+                Drift(
+                    display,
+                    f"job `{name}` `runs-on` must be a hosted label such as `'\"ubuntu-24.04\"'`, not the selector",
+                )
+            )
+        if SELECTOR_JOB in _needs(job):
+            drift.append(Drift(display, f"job `{name}` must not need `{SELECTOR_JOB}`: it holds a write token"))
+        source = str(inputs.get("secret-source", "github"))
+        if source not in ("github", "infisical"):
+            drift.append(Drift(display, f"job `{name}` secret-source `{source}` is not `github` or `infisical`"))
+            continue
+        if source == "infisical":
+            drift += [
+                Drift(display, f"job `{name}` uses Infisical without input `{key}`")
+                for key in ("infisical-domain", "infisical-project-slug")
+                if key not in inputs
+            ]
+        secrets = job.get("secrets") or {}
+        if secrets != INHERIT:
+            drift += [
+                Drift(display, f"job `{name}` calls {shared} without secret `{key}`")
+                for key in APP_SECRETS[(file, source)]
+                if key not in secrets
+            ]
+    if file == READY_FILE:
+        runs = _triggers(workflow).get("workflow_run")
+        listed = runs.get("workflows") if isinstance(runs, dict) else None
+        if ci_name is not None and (not isinstance(listed, list) or ci_name not in listed):
+            drift.append(Drift(display, f"`workflow_run` does not list the CI workflow `{ci_name}`"))
+        if not isinstance(_triggers(workflow).get("pull_request_target"), dict):
+            drift.append(Drift(display, "no `pull_request_target` trigger (label and ready_for_review)"))
+    if any(isinstance(step, dict) and "uses" in step for job in jobs.values() for step in job.get("steps") or []):
+        drift.append(
+            Drift(
+                display,
+                "has a step with `uses:`; this file runs from the default branch with a token and checks out nothing",
+            )
+        )
+    return drift
+
+
+def _check_allowed_bots(repo: Path, present: list[str]) -> list[Drift]:
+    """The review caller must let each App's pull requests be reviewed, or its review action refuses to start."""
+    path = repo / WORKFLOWS / NOTICE_FILE
+    if not path.is_file() or not present:
+        return []
+    display = (WORKFLOWS / NOTICE_FILE).as_posix()
+    drift: list[Drift] = []
+    for name, job in _jobs(_load(path, display)).items():
+        match = USES.match(str(job.get("uses", "")))
+        if match is None or match.group(1).lower().removeprefix(WORKFLOW_PATH) != "claude-code-review.yml":
+            continue
+        listed = {bot.strip() for bot in str((job.get("with") or {}).get("allowed-bots", "")).split(",")}
+        drift += [
+            Drift(display, f"job `{name}` `allowed-bots` lacks `{APP_BOT[file]}`, the App of {file}")
+            for file in present
+            if APP_BOT[file] not in listed
+        ]
+    return drift
+
+
+def notes(repo_path: Path) -> list[str]:
+    """One line per optional CI-app caller the checkout does not have. These are not drift."""
+    repo = Path(repo_path)
+    return [
+        f"{(WORKFLOWS / file).as_posix()}: not present (optional; `--require-ci-apps` makes this an error)"
+        for file in APP_CALLERS
+        if not (repo / WORKFLOWS / file).is_file()
+    ]
+
+
+def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: bool = False) -> list[Drift]:
+    """Return the differences between the callers in `repo_path` and the scaffold; [] means it conforms.
+
+    The dispatcher and ready-when-green callers are checked when present, and required only with `require_apps`.
+    """
     repo = Path(repo_path)
     if not repo.is_dir():
         raise NotACheckoutError(f"{repo} is not a directory")
     drift: list[Drift] = []
     for scaffold_file in sorted((scaffold_dir / WORKFLOWS).glob("*.y*ml")):
+        if scaffold_file.name in APP_CALLERS and not require_apps:
+            continue
         display = (WORKFLOWS / scaffold_file.name).as_posix()
         if not (repo / display).is_file():
             drift.append(Drift(display, "missing: the scaffold has this caller"))
@@ -308,21 +495,36 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR) -> list[Drift]:
             drift.append(Drift(display, f"no job calls {required} of ci-workflows"))
         if path.name in SELECTOR_FILES:
             drift += _check_selector(display, jobs)
-        drift += _check_runners(display, jobs, path.name == GATE_FILE) + _check_no_direct_runner(display, workflow)
+        if path.name in APP_CALLERS:
+            drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo))
+        else:
+            drift += _check_runners(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
+        drift += _check_no_direct_runner(display, workflow)
+        if path.name == NOTICE_FILE:
+            drift += _check_notice(display, jobs)
         if path.name == GATE_FILE:
             drift += _check_gate(display, jobs)
-    return drift + _check_pins(pins)
+    present = [file for file in APP_CALLERS if (repo / WORKFLOWS / file).is_file()]
+    return drift + _check_allowed_bots(repo, present) + _check_pins(pins)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("repo", type=Path, help="path to the checkout to compare with scaffold/app/")
+    parser.add_argument(
+        "--require-ci-apps",
+        action="store_true",
+        help="also require dispatch-ready-issues.yml and ready-when-green.yml (off by default: older adopters lack them)",
+    )
     args = parser.parse_args(argv)
     try:
-        drift = check(args.repo)
+        drift = check(args.repo, require_apps=args.require_ci_apps)
+        missing = [] if args.require_ci_apps else notes(args.repo)
     except ConformanceError as error:
         sys.stderr.write(f"{error}\n")
         return 2
+    for line in missing:
+        sys.stderr.write(f"note: {line}\n")
     if not drift:
         sys.stdout.write("no drift\n")
         return 0
