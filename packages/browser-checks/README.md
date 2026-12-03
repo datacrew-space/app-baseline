@@ -102,6 +102,7 @@ Results and screenshots are labelled by target.
   process ends. A timer that fires later than that, when nothing else would keep the process alive, cannot be caught by
   anything: Node has ended the process by then. Anything that fires while the process lives is reported, also after the
   results were printed, and turns the exit code into 1.
+- **Video.** Recording video (`recordVideo`) needs Playwright's ffmpeg: run `npx playwright-core install ffmpeg` once.
 - **Leftover work.** Work still running 2 seconds after the results (a polling loop, an interval, a server that would not
   stop) does not hang the command: it prints a message and ends with the exit code it has by then.
 - `process.exit()` while a run is open, while the checks file loads, or from a timer a check left behind cannot exit 0: the

@@ -111,6 +111,8 @@ jobs:
           cache: npm
           cache-dependency-path: packages/browser-checks/package-lock.json
       - run: npm ci
+      # Playwright records video with its own ffmpeg; one test records a video.
+      - run: npx playwright-core install ffmpeg
       - run: npm test
       - run: npm run test:apps
 
