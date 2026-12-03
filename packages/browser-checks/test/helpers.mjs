@@ -28,6 +28,9 @@ export const alive = (pid) => {
   return state !== "" && !state.startsWith("Z");
 };
 
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+export const sh = (cmd, args, cwd) => spawnSync(cmd, args, { cwd, encoding: "utf8", shell: process.platform === "win32" });
+
 /** Pack this package and install the tarball into a clean app under `dir`. Returns the app folder and its bin. */
 export function installPackage(dir) {
   const app = join(dir, "app");
