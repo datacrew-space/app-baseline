@@ -10,7 +10,7 @@ from ci_apps_status import Completed, status
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "owner/app"
-SECRET_VALUE = "s3cr3t-value-never-printed"
+CANARY = "canary-value-never-printed"
 WORKFLOWS = ".github/workflows"
 
 
@@ -211,14 +211,15 @@ def test_a_name_in_a_comment_is_not_a_secret_the_caller_passes(callers):
 
 
 def test_output_has_names_only_and_the_dispatcher_note(callers, capsys):
-    fake = FakeGh(callers, variables={**ALL_VARIABLES, "ISSUE_DISPATCH_ENABLED": SECRET_VALUE})
-    fake.answers[f"repos/{REPO}/actions/secrets"] = "INFISICAL_CLIENT_ID\nINFISICAL_CLIENT_SECRET"
+    fake = FakeGh(callers, variables={**ALL_VARIABLES, "ISSUE_DISPATCH_ENABLED": CANARY})
+    fake.answers[f"repos/{REPO}/actions/secrets"] = "
+".join(ALL_SECRETS[:2])
     code = ci_apps_status.main([REPO], run=fake)
     out = capsys.readouterr().out
     assert code == 1
     assert "dispatcher: CALLER PRESENT, OFF: variable ISSUE_DISPATCH_ENABLED is not true" in out
     assert "may be on purpose" in out and "owner's yes" in out
-    assert SECRET_VALUE not in out
+    assert CANARY not in out
     assert "infisical.invalid" not in out
 
 
