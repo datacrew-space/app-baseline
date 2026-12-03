@@ -68,8 +68,7 @@ def fake_gh(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "gh"
-    fake.write_text(FAKE_GH, encoding="utf-8", newline="
-")
+    fake.write_text(FAKE_GH, encoding="utf-8", newline="\n")
     fake.chmod(0o755)
     state = tmp_path / "labels.txt"
     state.write_text("", encoding="utf-8")
