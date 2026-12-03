@@ -33,11 +33,18 @@ uvx pre-commit run --all-files
 
 ## CI
 
-`.github/workflows/ci.yml` calls the shared Python CI of `datacrew-space/ci-workflows` and ends in one
+`.github/workflows/ci.yml` chooses a runner, calls the shared Python CI of `datacrew-space/ci-workflows` and ends in one
 `ci-ok` gate job, the only check branch protection should require. `claude-code-review.yml` calls the
 shared review loop and stays off until the repository variable `CLAUDE_REVIEW_ENABLED` is `true`.
 The owner also sets the variables `INFISICAL_DOMAIN` and `INFISICAL_PROJECT_SLUG` and the secrets
 `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`; see `docs/onboarding.md` in the `ci-workflows` repository.
 Both pin `ci-workflows` to one commit, in `uses:` and in `tooling-ref`. Bump the two together in a
 reviewed pull request. No workflow logic is written here that belongs in `ci-workflows`.
-Runners come from the repository variable `CI_RUNS_ON` (JSON) and default to `ubuntu-latest`.
+Runners follow one rule, decided by the shared `select-runner.yml` of `ci-workflows` (job `runner` in both workflow files):
+self-hosted runners are used only when the repository is private, the run is a push, pull request or manual run,
+the actor, the account that re-ran the job and the pull request author are all in `CI_TRUSTED_ACTORS`, and a pull request comes from a branch of the
+same repository. Every other run, and every run while a variable is unset, uses GitHub-hosted `ubuntu-latest`.
+The owner sets two repository variables: `CI_RUNS_ON` (a JSON label such as `["self-hosted","linux"]`) and
+`CI_TRUSTED_ACTORS` (a JSON array of logins). Keep self-hosted runners off public repositories: a pull request
+there can edit the workflow files and the selector with them. The `ci-ok` gate runs on `ubuntu-latest` and fails
+unless the selector succeeded.

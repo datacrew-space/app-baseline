@@ -5,6 +5,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import instantiate_scaffold
+import pytest
 import yaml
 from ci_conformance import check
 
@@ -50,7 +52,10 @@ def test_no_tracked_text_file_names_an_infisical_host():
         assert not host.search(text), f"{name} names an Infisical host"
 
 
-GATE_CONDITION = "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}"
+GATE_CONDITION = (
+    "${{ needs.runner.result != 'success' || contains(needs.*.result, 'failure')"
+    " || contains(needs.*.result, 'cancelled') }}"
+)
 
 
 def _gate_step_problems(gate: dict) -> list[str]:
@@ -100,3 +105,108 @@ def test_scaffold_carries_the_same_pin_as_this_repo():
 
     assert len(pins(ROOT)) == 1
     assert pins(ROOT / "scaffold" / "app") == pins(ROOT)
+
+
+SCAFFOLD = ROOT / "scaffold" / "app"
+NOT_SUCCESS = re.compile(r"needs\.(\w+)\.result != '(\w+)'")
+ANY_RESULT = re.compile(r"contains\(needs\.\*\.result, '(\w+)'\)")
+
+
+def _gate_reached(gate: dict, results: dict[str, str]) -> bool:
+    """Evaluate the gate step's `if:`, a list of `||` clauses, over job results; an unknown clause raises."""
+    (step,) = gate["steps"]
+    expression = str(step["if"]).strip().removeprefix("${{").removesuffix("}}")
+    for clause in (part.strip() for part in expression.split("||")):
+        if (m := NOT_SUCCESS.fullmatch(clause)) and results[m.group(1)] != m.group(2):
+            return True
+        if (m := ANY_RESULT.fullmatch(clause)) and m.group(1) in results.values():
+            return True
+        if not (NOT_SUCCESS.fullmatch(clause) or ANY_RESULT.fullmatch(clause)):
+            raise AssertionError(f"unexpected gate clause {clause!r}")
+    return False
+
+
+def _gate_run(gate: dict, results: dict[str, str]) -> int:
+    """Exit code of the gate job: its step runs only when the `if:` holds."""
+    if not _gate_reached(gate, results):
+        return 0
+    (step,) = gate["steps"]
+    return subprocess.run(
+        ["bash", "-c", step["run"]],
+        env={"NEEDS": "{}", "PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+    ).returncode
+
+
+@pytest.mark.parametrize(
+    ("runner", "other", "expected"),
+    [
+        ("success", "success", 0),
+        ("success", "skipped", 0),
+        ("success", "failure", 1),
+        ("success", "cancelled", 1),
+        ("failure", "success", 1),
+        ("cancelled", "success", 1),
+        ("skipped", "skipped", 1),
+        ("skipped", "success", 1),
+    ],
+)
+def test_gate_outcome_for_each_runner_and_job_result(runner, other, expected):
+    gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
+    assert _gate_run(gate, {"runner": runner, "python": other, "design-tooling": other}) == expected
+
+
+def _wiring_problems(directory: Path) -> list[str]:
+    """With CI_RUNS_ON and CI_TRUSTED_ACTORS unset, where each job would run, and what is not the selector."""
+    problems: list[str] = []
+    for path in sorted((directory / ".github" / "workflows").glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        jobs = yaml.safe_load(text)["jobs"]
+        selector = jobs["runner"]["with"]
+        if selector["trusted-runs-on"] != "${{ vars.CI_RUNS_ON }}":
+            problems.append(f"{path.name}: trusted-runs-on is not the variable alone")
+        if selector["trusted-actors"] != "${{ vars.CI_TRUSTED_ACTORS || '[]' }}":
+            problems.append(f"{path.name}: trusted-actors does not default to an empty list")
+        for name, job in jobs.items():
+            if name == "runner":
+                continue
+            where = job.get("runs-on") or job["with"].get("runs-on")
+            if name == "ci-ok":
+                ok = where == "ubuntu-latest"
+            else:
+                ok = where in (
+                    "${{ needs.runner.outputs.runs-on }}",
+                    "${{ fromJSON(needs.runner.outputs.runs-on) }}",
+                ) and "runner" in str(job.get("needs"))
+            if not ok:
+                problems.append(f"{path.name}: job {name} runs on {where!r}")
+        code = "\n".join(
+            line
+            for line in text.replace("trusted-runs-on: ${{ vars.CI_RUNS_ON }}", "").splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        if "CI_RUNS_ON" in code or "self-hosted" in code:
+            problems.append(f"{path.name}: names the runner variable or a self-hosted label outside the selector")
+    return problems
+
+
+def test_with_no_variables_set_every_job_of_this_repo_is_hosted():
+    """Unset trusted-runs-on gives the selector's hosted answer, and every job takes the selector's answer."""
+    assert _wiring_problems(ROOT) == []
+
+
+def test_with_no_variables_set_every_job_of_the_scaffold_is_hosted():
+    assert _wiring_problems(SCAFFOLD) == []
+
+
+@pytest.mark.parametrize(("python", "node"), [(True, False), (False, True), (True, True)])
+def test_with_no_variables_set_every_job_of_each_instance_is_hosted(tmp_path, python, node):
+    instantiate_scaffold.instantiate(tmp_path / "app", python=python, node=node)
+    assert _wiring_problems(tmp_path / "app") == []
+
+
+def test_selector_in_the_review_caller_runs_only_when_the_review_does():
+    jobs = yaml.safe_load((WORKFLOWS / "claude-code-review.yml").read_text(encoding="utf-8"))["jobs"]
+    assert jobs["runner"]["if"] == jobs["review"]["if"]
+    assert jobs["review"]["needs"] == "runner"

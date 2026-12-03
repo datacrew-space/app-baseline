@@ -25,7 +25,7 @@ def test_python_only_has_the_shared_job_and_no_node_job(tmp_path):
     ci = _ci(tmp_path / "a")
     assert "python-ci.yml@" in ci
     assert "setup-node" not in ci
-    assert yaml.safe_load(ci)["jobs"]["ci-ok"]["needs"] == ["python"]
+    assert yaml.safe_load(ci)["jobs"]["ci-ok"]["needs"] == ["runner", "python"]
 
 
 def test_node_only_has_the_node_job_and_no_shared_python_job(tmp_path):
@@ -33,14 +33,14 @@ def test_node_only_has_the_node_job_and_no_shared_python_job(tmp_path):
     ci = _ci(tmp_path / "a")
     assert "setup-node" in ci
     assert "python-ci.yml" not in ci
-    assert yaml.safe_load(ci)["jobs"]["ci-ok"]["needs"] == ["node"]
+    assert yaml.safe_load(ci)["jobs"]["ci-ok"]["needs"] == ["runner", "node"]
 
 
 def test_both_has_both_jobs_in_the_gate(tmp_path):
     instantiate(tmp_path / "a", python=True, node=True)
     ci = _ci(tmp_path / "a")
     needs = yaml.safe_load(ci)["jobs"]["ci-ok"]["needs"]
-    assert needs == ["python", "node"]
+    assert needs == ["runner", "python", "node"]
 
 
 def test_instance_has_no_marker_lines_and_always_has_the_review_caller(tmp_path):
