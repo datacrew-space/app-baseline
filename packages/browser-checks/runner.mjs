@@ -124,6 +124,10 @@ export async function runChecks(options) {
     try {
       browser = await chromium.launch({
         headless: true,
+        // Playwright would exit on SIGINT as soon as Chrome is closed, before the servers are stopped; this module does both.
+        handleSIGINT: false,
+        handleSIGTERM: false,
+        handleSIGHUP: false,
         ...(chromePath ? { executablePath: chromePath } : { channel: "chrome" }),
         args: ["--autoplay-policy=no-user-gesture-required", ...launchArgs],
       });
