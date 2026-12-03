@@ -1,0 +1,9 @@
+# Where to look before you build or name something. Read by the find-upstream skill (agent-baseline).
+repo: datacrew-space/app-baseline
+upstream:
+  - repo: datacrew-space/ci-workflows
+    why: reusable workflows, the review loop, pre-commit and lint configs
+    read: [AGENTS.md, GLOSSARY.md, README.md, docs/]
+  - repo: jaewilson07/agent-baseline
+    why: what every agent needs: skills, agents, rules
+    read: [README.md, rules/]
