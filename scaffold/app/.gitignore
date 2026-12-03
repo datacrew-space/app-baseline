@@ -9,6 +9,7 @@ __pycache__/
 node_modules/
 /web/.next/
 /host/.next/
+/host-negative-*/
 /packages/*/dist/
 /screenshots/
 *.tsbuildinfo
