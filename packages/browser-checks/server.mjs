@@ -1,10 +1,11 @@
 // Start the app's own dev server on a free port and wait until it answers.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
 import { ServerExitedError, ServerStartError, ServerTimeoutError, UsageError } from "./errors.mjs";
-import { register } from "./lifecycle.mjs";
+import { looseOwner } from "./lifecycle.mjs";
+import { killTreeSync, signalGroup } from "./process-tree.mjs";
 
 const IS_WINDOWS = process.platform === "win32";
 const DEFAULT_HOST = "localhost";
@@ -100,21 +101,6 @@ function spawnPlan(command, args, shell) {
   return { file: [resolved ?? command, ...args].map(quote).join(" "), args: [], shell: true };
 }
 
-function signalGroup(child, signal) {
-  try {
-    process.kill(-child.pid, signal);
-  } catch (error) {
-    if (error.code !== "ESRCH") throw error;
-  }
-}
-
-/** Kill a process and everything it started, now. Safe when parts of it are already gone. */
-function killTreeSync(child) {
-  if (child.pid === undefined) return;
-  if (IS_WINDOWS) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-  else signalGroup(child, "SIGKILL");
-}
-
 function waitFor(promise, ms) {
   let timer;
   const timeout = new Promise((resolve) => {
@@ -137,12 +123,24 @@ async function statusOf(url) {
 }
 
 /**
- * Start a server and wait for it. Resolves `{ url, port, stop }`. The process is registered with the lifecycle owner
- * the moment it is spawned, so a signal during startup stops it too.
+ * Start a server and wait for it. Resolves `{ url, port, stop }`. The server belongs to the caller: only `stop()`, a
+ * signal or the process exiting ends it, and runChecks never stops it. The process is registered the moment it is
+ * spawned, so a signal during startup stops it too.
  * @param {ServerOptions} options
  * @returns {Promise<ServerHandle>}
  */
-export async function startServer(options = {}) {
+export function startServer(options = {}) {
+  return startOwnedServer(options, looseOwner);
+}
+
+/**
+ * Start a server for `owner` (a runChecks session, or the caller). When the owner closes while this is still starting,
+ * whatever comes out is stopped at once and this rejects with ServerStartError.
+ * @param {ServerOptions} options
+ * @param {import("./lifecycle.mjs").Owner} owner
+ * @returns {Promise<ServerHandle>}
+ */
+export async function startOwnedServer(options, owner) {
   const { start, command, args = [], cwd, env = {}, host = DEFAULT_HOST, path = "/", readyTimeoutMs = 30000, shell = false } = options;
   if (start !== undefined) {
     if (typeof start !== "function") throw new UsageError("server.start must be a function returning { url, stop }");
@@ -151,16 +149,25 @@ export async function startServer(options = {}) {
       throw new UsageError("server.start must resolve to { url, stop }");
     }
     let stopped;
+    let release = () => {};
     const stopOnce = () => {
-      stopped ??= Promise.resolve(handle.stop()).finally(() => release());
+      stopped ??= (async () => {
+        try {
+          await handle.stop();
+        } finally {
+          release();
+        }
+      })();
       return stopped;
     };
-    const release = register({ name: `server at ${handle.url}`, stop: stopOnce, killSync: () => {} });
+    release = owner.register({ name: `server at ${handle.url}`, stop: stopOnce, killSync: () => {} });
+    if (owner.closed) throw new ServerStartError(`the run ended while the server at ${handle.url} was starting; it was stopped`);
     return { ...handle, stop: stopOnce };
   }
   if (typeof command !== "string" || command === "") throw new UsageError("a server needs a `command` or a `start` function");
 
   const port = await freePort(host);
+  if (owner.closed) throw new ServerStartError(`the run ended while a port was being picked for \`${command}\`; it was not started`);
   const url = `http://${host.includes(":") ? `[${host}]` : host}:${port}${path}`;
   const plan = spawnPlan(command, args.map((arg) => arg.replaceAll("{port}", String(port)).replaceAll("{host}", host)), shell);
   let output = "";
@@ -191,13 +198,13 @@ export async function startServer(options = {}) {
   const stop = () => {
     stopping ??= (async () => {
       if (IS_WINDOWS) {
-        killTreeSync(child);
+        killTreeSync(child.pid);
         await waitFor(exited, KILL_WAIT_MS);
       } else {
         // Ask the group to stop, give it a moment, then kill whatever is left, also after the leader has gone.
-        signalGroup(child, "SIGTERM");
+        signalGroup(child.pid, "SIGTERM");
         await waitFor(exited, TERM_GRACE_MS);
-        signalGroup(child, "SIGKILL");
+        signalGroup(child.pid, "SIGKILL");
         await waitFor(exited, KILL_WAIT_MS);
       }
       release();
@@ -205,7 +212,7 @@ export async function startServer(options = {}) {
     return stopping;
   };
   // Registered at spawn time, before anything is awaited, so a signal during startup finds it.
-  const release = register({ name: `server \`${command}\` at ${url}`, stop, killSync: () => killTreeSync(child) });
+  const release = owner.register({ name: `server \`${command}\` at ${url}`, stop, killSync: () => killTreeSync(child.pid) });
 
   const describeOutput = () => (output.trim() ? `\n--- server output (tail) ---\n${output.trim()}` : "\n(the server printed nothing)");
   const exitedError = () => {
@@ -215,6 +222,10 @@ export async function startServer(options = {}) {
 
   const deadline = Date.now() + readyTimeoutMs;
   while (true) {
+    if (owner.closed && !ended) {
+      await stop();
+      throw new ServerStartError(`the run ended while \`${command}\` was starting; it was stopped`);
+    }
     if (ended) {
       await stop();
       throw exitedError();

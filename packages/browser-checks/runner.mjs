@@ -2,13 +2,15 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { inspect } from "node:util";
-import { chromium } from "playwright-core";
-import { BrowserLaunchError, CheckTimeoutError, StrayError, UsageError } from "./errors.mjs";
-import { beginSession, register, stopAll } from "./lifecycle.mjs";
-import { startServer } from "./server.mjs";
+import { launchChrome } from "./chrome.mjs";
+import { CheckTimeoutError, RunFailedError, StrayError, UsageError } from "./errors.mjs";
+import { DEFAULT_TEARDOWN_MS, openSession, settle } from "./lifecycle.mjs";
+import { startOwnedServer } from "./server.mjs";
 
 const MESSAGE_LINES = 14;
 const DEFAULT_CHECK_TIMEOUT_MS = 60000;
+/** After the last check the run waits this long, handlers on, for a timer a check left behind. See the README. */
+const GRACE_MS = 150;
 
 /**
  * @typedef {object} CheckContext
@@ -37,8 +39,9 @@ const DEFAULT_CHECK_TIMEOUT_MS = 60000;
  * @property {string} [path]  Resolved against the server's URL, e.g. "/base/" for the app under a prefix.
  *
  * @typedef {object} RunOptions
- * @property {import("./server.mjs").ServerOptions} [server]  One server; the target is named "default".
- * @property {Record<string, import("./server.mjs").ServerOptions>} [servers]
+ * @property {import("./server.mjs").ServerOptions | { url: string }} [server]  One server; the target is named "default".
+ * @property {Record<string, import("./server.mjs").ServerOptions | { url: string }>} [servers]
+ *   A server that is already started (`{ url }`, or a handle from startServer) belongs to the caller: it is used, never stopped.
  * @property {Target[]} [targets]
  * @property {Check[]} checks
  * @property {string} [screenshotsDir]  Default "screenshots".
@@ -46,6 +49,7 @@ const DEFAULT_CHECK_TIMEOUT_MS = 60000;
  * @property {number} [checkTimeoutMs]  Default 60000.
  * @property {string} [chromePath]  Default: CHROME_PATH, else the installed Chrome channel.
  * @property {string[]} [launchArgs]
+ * @property {number} [teardownTimeoutMs]  Time limit for each stop or close, and for an abandoned launch. Default 10000.
  * @property {(line: string) => void} [log]  Default console.log.
  *
  * @typedef {object} CheckResult
@@ -66,7 +70,7 @@ const slug = (name) => {
 function distinctSlugs(names, what) {
   const seen = new Map();
   for (const name of names) {
-    const key = slug(name);
+    const key = slug(name).toLowerCase();
     if (seen.has(key) && seen.get(key) !== name) {
       throw new UsageError(`${what} names ${JSON.stringify(seen.get(key))} and ${JSON.stringify(name)} collide once made safe for a file name (${key})`);
     }
@@ -123,111 +127,95 @@ function selectChecks(checks, only, defaultTimeoutMs) {
   return checks.filter((check) => wanted.includes(check.name));
 }
 
+const isStarted = (spec) => typeof spec?.url === "string" && spec.command === undefined && spec.start === undefined;
+
+/** The servers and Chrome, then every target and check in order. Resolves the results; rejects on a setup failure. */
+async function execute({ session, named, targets, selected, screenshotsDir, checkTimeoutMs, chromePath, launchArgs, log }) {
+  const handles = {};
+  for (const key of Object.keys(named)) {
+    // A server that is already started belongs to whoever started it: use it, never stop it.
+    handles[key] = isStarted(named[key]) ? named[key] : await session.guard(startOwnedServer(named[key], session));
+  }
+  const browser = await session.guard(launchChrome({ chromePath, launchArgs }, session));
+
+  const results = [];
+  const multiple = targets.length > 1;
+  for (const target of targets) {
+    const base = new URL(target.path ?? "", handles[target.server].url);
+    if (!base.pathname.endsWith("/")) base.pathname += "/";
+    for (const check of selected) {
+      const label = multiple ? `${target.name}/${check.name}` : check.name;
+      results.push(
+        await runOne({
+          session,
+          browser,
+          check,
+          target: target.name,
+          base: base.href,
+          shotsDir: join(screenshotsDir, slug(target.name), slug(check.name)),
+          screenshotsRoot: screenshotsDir,
+          label,
+          timeoutMs: check.timeoutMs ?? checkTimeoutMs,
+          log,
+        }),
+      );
+    }
+  }
+  // A timer a check left behind can still fire after the last check; keep the handlers on a little longer for it.
+  session.phase = "the run was waiting for late errors";
+  await Promise.race([new Promise((resolve) => setTimeout(resolve, GRACE_MS)), session.aborted.catch(() => {})]);
+  return results;
+}
+
 /**
  * Run the checks. Resolves a result per target and check; a failing check is a result, not an exception.
- * Throws a BrowserChecksError for a usage problem, a server that does not start or a Chrome that does not launch.
- * Chrome and the servers are stopped however the run ends: normally, by a signal, by process.exit, or by a stray error.
+ * Throws a BrowserChecksError for a usage problem, a server that does not start or a Chrome that does not launch, and
+ * a RunFailedError (which carries the results) for a problem that belongs to no check: a stray error after the last
+ * check, a server or Chrome that would not stop. Everything this call started is stopped however it ends: normally,
+ * by a signal, by process.exit or by a stray error. A server that was passed in already started is never stopped.
  * @param {RunOptions} options
  * @returns {Promise<CheckResult[]>}
  */
 export async function runChecks(options) {
-  const { checks, screenshotsDir = "screenshots", only, checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS, chromePath = process.env.CHROME_PATH, launchArgs = [], log = console.log } = options;
+  const { checks, screenshotsDir = "screenshots", only, checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS, chromePath = process.env.CHROME_PATH, launchArgs = [], teardownTimeoutMs = DEFAULT_TEARDOWN_MS, log = console.log } = options;
   const { named, targets } = plan(options);
   const selected = selectChecks(checks, only, checkTimeoutMs);
+  positive(teardownTimeoutMs, "teardownTimeoutMs");
 
-  let failRunning;
-  let runningLabel;
-  let finished = false;
-  let abortSetup;
-  const setupAborted = new Promise((_, reject) => {
-    abortSetup = reject;
-  });
-  setupAborted.catch(() => {});
-  const endSession = beginSession({
-    onStray: (kind, error) => {
-      const failure = new StrayError(`${kind}: ${error instanceof Error ? error.stack ?? error.message : inspect(error)}`);
-      if (failRunning) failRunning(failure);
-      else {
-        process.stderr.write(`browser-checks: ${failure.message}\n`);
-        abortSetup(failure);
-      }
-    },
-    onExit: (code, shuttingDown) => {
-      if (finished || shuttingDown) return;
-      process.stderr.write(`browser-checks: process.exit(${code}) was called while ${runningLabel ? `check ${runningLabel} ran` : "the run was being set up or torn down"}\n`);
-      if (code === 0) process.exitCode = 1;
-    },
-  });
-
+  const session = openSession({ teardownTimeoutMs });
+  let results = [];
+  let setupError;
   try {
-    const handles = {};
-    for (const key of Object.keys(named)) {
-      const pending = startServer(named[key]);
-      pending.catch(() => {});
-      handles[key] = await Promise.race([pending, setupAborted]);
-    }
-    let browser;
-    try {
-      const launching = chromium.launch({
-        headless: true,
-        ...(chromePath ? { executablePath: chromePath } : { channel: "chrome" }),
-        // This package owns the signals (see lifecycle.mjs); Playwright's own handlers would exit before the servers stop.
-        handleSIGINT: false,
-        handleSIGTERM: false,
-        handleSIGHUP: false,
-        args: ["--autoplay-policy=no-user-gesture-required", ...launchArgs],
-      });
-      launching.catch(() => {});
-      browser = await Promise.race([launching, setupAborted]);
-    } catch (error) {
-      if (error instanceof StrayError) throw error;
-      throw new BrowserLaunchError(`could not launch Chrome${chromePath ? ` from ${chromePath}` : ""} (set CHROME_PATH to a Chrome or Chromium executable): ${error.message}`, { cause: error });
-    }
-    register({ name: "chrome", stop: () => browser.close(), killSync: () => {} });
-
-    const results = [];
-    const multiple = targets.length > 1;
-    for (const target of targets) {
-      const base = new URL(target.path ?? "", handles[target.server].url);
-      if (!base.pathname.endsWith("/")) base.pathname += "/";
-      for (const check of selected) {
-        runningLabel = multiple ? `${target.name}/${check.name}` : check.name;
-        const run = (fail) => {
-          failRunning = fail;
-        };
-        results.push(
-          await runOne({
-            browser,
-            check,
-            target: target.name,
-            base: base.href,
-            shotsDir: join(screenshotsDir, slug(target.name), slug(check.name)),
-            screenshotsRoot: screenshotsDir,
-            label: runningLabel,
-            timeoutMs: check.timeoutMs ?? checkTimeoutMs,
-            setFail: run,
-            log,
-          }),
-        );
-        failRunning = undefined;
-        runningLabel = undefined;
-      }
-    }
-    return results;
+    results = await session.attribute(null, () => execute({ session, named, targets, selected, screenshotsDir, checkTimeoutMs, chromePath, launchArgs, log }));
+  } catch (error) {
+    setupError = error;
   } finally {
-    await stopAll();
-    finished = true;
-    endSession();
+    await session.attribute(null, () => session.teardown());
+    await session.finish();
   }
+  // A setup problem (usage, server, Chrome) is what the caller needs to see; teardown failures were collected too.
+  if (setupError !== undefined && !(setupError instanceof StrayError)) throw setupError;
+  if (session.failures.length > 0) {
+    const lines = session.failures.map((failure) => `- ${failure.message.split("\n").slice(0, MESSAGE_LINES).join("\n  ")}`);
+    throw new RunFailedError(`the run failed outside any check (${session.failures.length} problem(s)):\n${lines.join("\n")}`, { results, failures: session.failures, cause: setupError });
+  }
+  if (setupError !== undefined) throw setupError;
+  return results;
 }
 
-async function runOne({ browser, check, target, base, shotsDir, screenshotsRoot, label, timeoutMs, setFail, log }) {
+async function runOne({ session, browser, check, target, base, shotsDir, screenshotsRoot, label, timeoutMs, log }) {
   const started = Date.now();
   const contexts = [];
   const seen = new WeakMap();
   const screenshots = [];
   const usedShots = new Set();
   let last;
+  let interrupt;
+  const interrupted = new Promise((_, reject) => {
+    interrupt = reject;
+  });
+  interrupted.catch(() => {});
+  const record = session.beginCheck(label, interrupt);
 
   const open = async (path = "", openOptions = {}) => {
     const { expectOk = true, ...contextOptions } = openOptions;
@@ -264,8 +252,9 @@ async function runOne({ browser, check, target, base, shotsDir, screenshotsRoot,
     const found = current(page);
     const file = join(shotsDir, `${slug(String(name).split(/[\\/]/).pop().replace(/\.png$/i, ""))}.png`);
     if (!resolve(file).startsWith(resolve(screenshotsRoot) + sep)) throw new UsageError(`screenshot ${JSON.stringify(name)} would leave ${screenshotsRoot}`);
-    if (usedShots.has(file)) throw new Error(`screenshot name ${JSON.stringify(name)} was already used in check ${check.name}; every screenshot needs its own name`);
-    usedShots.add(file);
+    // Windows and macOS file systems ignore case, so "Home" and "home" are one file there.
+    if (usedShots.has(file.toLowerCase())) throw new Error(`screenshot name ${JSON.stringify(name)} was already used in check ${check.name}; every screenshot needs its own name`);
+    usedShots.add(file.toLowerCase());
     mkdirSync(shotsDir, { recursive: true });
     // Headless Chrome on Windows now and then fails one captureScreenshot call; a second try succeeds.
     await found.screenshot({ path: file }).catch(() => found.screenshot({ path: file }));
@@ -281,23 +270,34 @@ async function runOne({ browser, check, target, base, shotsDir, screenshotsRoot,
   let threw = false;
   let thrown;
   let timer;
-  const interrupted = new Promise((_, reject) => {
-    setFail(reject);
+  const timedOut = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new CheckTimeoutError(`check ${check.name} timed out after ${timeoutMs} ms`)), timeoutMs);
   });
-  interrupted.catch(() => {});
+  timedOut.catch(() => {});
   try {
-    await Promise.race([Promise.resolve().then(() => check.run({ target, url: base, open, shot, errors, assertNoErrors, browser })), interrupted]);
+    const body = session.attribute(record, () => Promise.resolve().then(() => check.run({ target, url: base, open, shot, errors, assertNoErrors, browser })));
+    await Promise.race([body, timedOut, interrupted]);
   } catch (error) {
     threw = true;
     thrown = error;
   } finally {
     clearTimeout(timer);
-    await Promise.allSettled(contexts.map((context) => context.close()));
   }
-  const result = { target, name: check.name, ok: !threw, durationMs: Date.now() - started, screenshots };
-  if (threw) {
-    result.error = describeThrown(thrown);
+  // The outcome is decided only after the pages are closed and a settling turn has passed: an un-awaited call that the
+  // close rejects, or a timer that fires a moment later, still belongs to this check.
+  await session.attribute(record, async () => {
+    await Promise.all(contexts.map((context) => session.closeWithLimit(() => context.close(), `closing a browser context of check ${label}`)));
+    await settle();
+  });
+  session.endCheck();
+
+  const messages = [];
+  if (threw && !record.strays.includes(thrown)) messages.push(describeThrown(thrown));
+  messages.push(...record.strays.map((stray) => stray.message));
+  const ok = !threw && record.strays.length === 0;
+  const result = { target, name: check.name, ok, durationMs: Date.now() - started, screenshots };
+  if (!ok) {
+    result.error = messages.join("\n");
     log(`FAIL  ${label}\n      ${result.error.split("\n").slice(0, MESSAGE_LINES).join("\n      ")}`);
   } else {
     log(`PASS  ${label}`);

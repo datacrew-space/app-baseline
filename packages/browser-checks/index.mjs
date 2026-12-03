@@ -3,10 +3,12 @@ export {
   BrowserLaunchError,
   CheckTimeoutError,
   ChecksFileError,
+  RunFailedError,
   ServerExitedError,
   ServerStartError,
   ServerTimeoutError,
   StrayError,
+  TeardownError,
   UsageError,
 } from "./errors.mjs";
 export { runChecks } from "./runner.mjs";

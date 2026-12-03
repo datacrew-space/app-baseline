@@ -137,6 +137,17 @@ describe("runChecks", () => {
     await assert.rejects(runChecks({ ...base, checks: [{ name: "a", run: noop }], only: "nope" }), (e) => e instanceof UsageError && /nope/.test(e.message));
   });
 
+  it("screenshot names that differ only by letter case collide, as they are one file on Windows and macOS", async () => {
+    const results = await runChecks({
+      server: fixture(),
+      screenshotsDir: shotsDir("case"),
+      log,
+      checks: [{ name: "twice", run: async ({ open, shot }) => { await open(); await shot("Home"); await shot("home"); } }],
+    });
+    assert.equal(results[0].ok, false);
+    assert.match(results[0].error, /already used/);
+  });
+
   it("only runs the named check", async () => {
     const ran = [];
     const results = await runChecks({

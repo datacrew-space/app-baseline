@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const pkgDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const fixturePath = join(pkgDir, "test", "fixtures", "server.mjs");
@@ -53,9 +53,62 @@ export const killPids = (pids) => {
 
 export const readPids = (file) => JSON.parse(readFileSync(file, "utf8"));
 
-/** Lines of `ps` that carry `marker` (POSIX). Used to see whether Chrome, started with the marker, still runs. */
-export const markerProcesses = (marker) =>
-  spawnSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" }).stdout.split("\n").filter((line) => line.includes(marker));
+/**
+ * Pids of the processes whose command line carries `marker`. Used to see whether Chrome, started with the marker in its
+ * arguments, still runs. Read-only: it never kills anything.
+ */
+export const markerProcesses = (marker) => {
+  if (process.platform === "win32") {
+    const script = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like ('*' + $env:BC_MARKER + '*') -and $_.ProcessId -ne $PID } | ForEach-Object { $_.ProcessId }`;
+    const found = spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8", env: { ...process.env, BC_MARKER: marker } });
+    return found.stdout.split(/\r?\n/).filter(Boolean);
+  }
+  return spawnSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" }).stdout.split("\n").filter((line) => line.includes(marker));
+};
+
+/**
+ * Run a script that imports this package, in a child process, and collect what it printed. The script has `runChecks`,
+ * `startServer`, `fixture`, `sleep`, `outcome(options)` (a run's results, or the error it threw), `counts()` (the
+ * process handlers installed) and `emit(value)` in scope; every `emit` is one entry of `outcomes`.
+ */
+export async function runScript(dir, name, body, { timeoutMs = 90000 } = {}) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  const index = JSON.stringify(pathToFileURL(join(pkgDir, "index.mjs")).href);
+  const helpers = JSON.stringify(pathToFileURL(join(pkgDir, "test", "helpers.mjs")).href);
+  writeFileSync(
+    file,
+    `import { runChecks, startServer } from ${index};
+import { fixture, sleep } from ${helpers};
+const emit = (value) => console.log("OUTCOME " + JSON.stringify(value));
+const outcome = async (options) => {
+  try {
+    return { results: await runChecks({ screenshotsDir: ${JSON.stringify(join(dir, "shots"))}, log: () => {}, ...options }) };
+  } catch (error) {
+    return { name: error.name, message: error.message, results: error.results };
+  }
+};
+const counts = () => Object.fromEntries(["unhandledRejection", "uncaughtException", "exit", "beforeExit", "SIGINT", "SIGTERM", "SIGHUP"].map((event) => [event, process.listenerCount(event)]));
+${body}
+`,
+  );
+  const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "pipe"] });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+  child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+  const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+  const code = await new Promise((resolve) => child.once("exit", (status, signal) => resolve(signal ?? status)));
+  clearTimeout(timer);
+  const outcomes = stdout.split("\n").filter((line) => line.startsWith("OUTCOME ")).map((line) => JSON.parse(line.slice(8)));
+  return { code, stdout, stderr, outcomes };
+}
+
+/** True when a run's outcome shows a failure: a check that failed, or an error that carries the failure. */
+export const failed = (outcome) => outcome.name !== undefined || (outcome.results ?? []).some((result) => !result.ok);
+
+/** Everything a run said about its failure, for a match: the error message and every failed check's message. */
+export const failureText = (outcome) => [outcome.message ?? "", ...(outcome.results ?? []).map((result) => result.error ?? "")].join("\n");
 
 /**
  * Write a checks file for the CLI. `server` is a source expression, `body` the rest of the module.
