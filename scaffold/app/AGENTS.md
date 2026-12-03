@@ -2,6 +2,21 @@
 
 This repository is an application. Read this file and the README before you change anything.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are GitHub issues, used through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels. `sh docs/agents/ensure-triage-labels.sh` creates the ones the repository lacks. See
+`docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
+
 # scaffold:begin:node
 ## Layout
 
