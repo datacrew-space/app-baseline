@@ -1,0 +1,32 @@
+{
+  "name": "app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "web"
+  ],
+  "scripts": {
+    "tokens": "node scripts/tokens.mjs",
+    "tokens:check": "node scripts/tokens.mjs --check",
+    "build:pages": "npm run build -w @app/pages",
+    "lint": "npm run tokens:check && npm run build:pages && eslint . --max-warnings 0 && npm run typecheck -w web && node scripts/lint-design.mjs",
+    "test": "npm run tokens:check && npm run build:pages && vitest run",
+    "build": "npm run tokens:check && npm run build:pages && npm run build -w web",
+    "check": "browser-checks checks/app.mjs --screenshots screenshots"
+  },
+  "devDependencies": {
+    "@datacrew-space/browser-checks": "file:vendor/browser-checks",
+    "@datacrew-space/design-tooling": "file:vendor/design-tooling",
+    "@types/node": "^26.6.6",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
+    "react-dom": "^19.3.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

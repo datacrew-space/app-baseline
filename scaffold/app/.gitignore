@@ -1,0 +1,15 @@
+# scaffold:begin:python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# scaffold:end:python
+# scaffold:begin:node
+# Anchored, so vendor/<name>/dist (a vendored package's build, which is committed) is not ignored.
+node_modules/
+/web/.next/
+/packages/*/dist/
+/screenshots/
+*.tsbuildinfo
+next-env.d.ts
+# scaffold:end:node

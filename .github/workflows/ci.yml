@@ -116,12 +116,42 @@ jobs:
       - run: npm test
       - run: npm run test:apps
 
+  # The scaffold's node variant, instantiated into a temporary folder outside the checkout and run with no edits:
+  # npm ci, lint, test, build, the browser check in Chrome (on the runner image), and the CI conformance check.
+  starter:
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync
+      - run: uv run python scripts/instantiate_scaffold.py "$RUNNER_TEMP/starter" --node
+      - run: npm ci
+        working-directory: ${{ runner.temp }}/starter
+      - run: npm run lint
+        working-directory: ${{ runner.temp }}/starter
+      - run: npm test
+        working-directory: ${{ runner.temp }}/starter
+      - run: npm run build
+        working-directory: ${{ runner.temp }}/starter
+      - run: npm run check
+        working-directory: ${{ runner.temp }}/starter
+      - run: uv run python scripts/ci_conformance.py "$RUNNER_TEMP/starter"
+
   # The single required status check. It lives in the caller, not in the reusable workflow, so the
   # check name stays `ci-ok`. `if: always()` runs it even when a needed job failed, where a skipped
   # gate would count as a pass for branch protection. A job skipped on purpose does not fail it.
   ci-ok:
     name: ci-ok
-    needs: [runner, python, design-tooling, ui-kit, browser-checks]
+    needs: [runner, python, design-tooling, ui-kit, browser-checks, starter]
     if: always()
     # Always GitHub-hosted, so the gate starts whatever the selector answers.
     runs-on: ubuntu-latest

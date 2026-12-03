@@ -44,8 +44,10 @@ jobs:
   # scaffold:end:python
 
   # scaffold:begin:node
-  # Lint and test for a Node project. It needs `lint` and `test` scripts in package.json and a lockfile.
-  # Set `working-directory` below when package.json is not at the repository root.
+  # The Node app: lint, test, build, and the browser checks in a real Chrome (`npm run check`). Chrome is on the
+  # GitHub-hosted image; a self-hosted runner needs Chrome installed, or CHROME_PATH set to it.
+  # It needs these scripts in package.json and a lockfile. Set `working-directory` below when package.json is not at
+  # the repository root.
   node:
     needs: runner
     runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}
@@ -67,6 +69,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - run: npm run build
+      - run: npm run check
   # scaffold:end:node
 
   # Add repository-specific jobs here and list them in `needs` below.
