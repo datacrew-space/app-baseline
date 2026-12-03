@@ -4,15 +4,32 @@ A scaffold file marks a block with `# scaffold:begin:<variant>` and `# scaffold:
 of their own; any other comment that starts with `# scaffold` raises. A block is kept when its variant is
 chosen; the marker lines are always dropped.
 The variants are `python` and `node`; at least one must be chosen.
+
+The node variant is an npm-workspaces app. Its files sit at the top level names in `NODE_ONLY`; a python-only
+instance has none of them. Nothing is published, so the node variant also packs `ui-kit`, `browser-checks` and
+`design-tooling` from this repository (`npm pack`) and writes them, unpacked, to `vendor/<name>/` with a
+`vendor/README.md`; the app depends on `file:vendor/<name>`. Files that are not UTF-8 text are copied as bytes.
+Folders named `.git`, `node_modules`, `.next` and `dist` in the scaffold are never copied.
 """
 
 import argparse
+import json
 import re
+import shutil
+import subprocess
 import sys
-from collections.abc import Sequence
-from pathlib import Path
+import tarfile
+import tempfile
+from collections.abc import Callable, Sequence
+from pathlib import Path, PurePosixPath
 
-SCAFFOLD_DIR = Path(__file__).resolve().parents[1] / "scaffold" / "app"
+ROOT = Path(__file__).resolve().parents[1]
+SCAFFOLD_DIR = ROOT / "scaffold" / "app"
+PACKAGES_DIR = ROOT / "packages"
+VENDORED = ("ui-kit", "browser-checks", "design-tooling")
+NODE_ONLY = ("package.json", "package-lock.json", "tokens.json", "web", "packages", "scripts", "checks", "test")
+SKIPPED_FOLDERS = frozenset({".git", "node_modules", ".next", "dist"})
+NPM_TIMEOUT_SECONDS = 600
 MARKER = re.compile(r"^\s*#\s*scaffold:(begin|end):(\w+)\s*$")
 MARKER_LIKE = re.compile(r"^\s*#\s*scaffold")
 VARIANTS = ("python", "node")
@@ -36,6 +53,14 @@ class DestinationNotADirectoryError(ScaffoldError):
 
 class ScaffoldMarkerError(ScaffoldError):
     """A scaffold file has an unknown, unbalanced or nested marker."""
+
+
+class NpmNotFoundError(ScaffoldError):
+    """The node variant needs npm to pack the app-baseline packages, and npm is not on PATH."""
+
+
+class PackFailedError(ScaffoldError):
+    """`npm ci` or `npm pack` failed, or its tarball was not what a package should contain."""
 
 
 def _render(text: str, chosen: set[str], name: str) -> str:
@@ -65,8 +90,117 @@ def _render(text: str, chosen: set[str], name: str) -> str:
     return "".join(kept)
 
 
-def instantiate(dest: Path, *, python: bool, node: bool, scaffold_dir: Path = SCAFFOLD_DIR) -> list[Path]:
-    """Write the scaffold for the chosen variants into `dest`; return the written paths, relative to `dest`."""
+def _npm(npm: str, args: list[str], cwd: Path, name: str) -> str:
+    try:
+        done = subprocess.run(  # noqa: S603 - the program is the npm found on PATH, the arguments are literals
+            [npm, *args], cwd=cwd, capture_output=True, text=True, timeout=NPM_TIMEOUT_SECONDS, check=False
+        )
+    except subprocess.TimeoutExpired as error:
+        raise PackFailedError(f"{name}: `npm {' '.join(args)}` did not finish in {NPM_TIMEOUT_SECONDS} s") from error
+    if done.returncode != 0:
+        tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-15:])
+        raise PackFailedError(f"{name}: `npm {' '.join(args)}` exited {done.returncode}\n{tail}")
+    return done.stdout
+
+
+def _tarball_files(tarball: Path, name: str) -> dict[str, bytes]:
+    """The files of an npm tarball, keyed by path with the leading `package/` removed."""
+    files: dict[str, bytes] = {}
+    with tarfile.open(tarball) as archive:
+        for member in archive.getmembers():
+            if not member.isfile():
+                continue
+            path = PurePosixPath(member.name)
+            if path.parts[0] != "package" or ".." in path.parts or path.is_absolute():
+                raise PackFailedError(f"{name}: tarball member {member.name!r} is outside package/")
+            files[PurePosixPath(*path.parts[1:]).as_posix()] = archive.extractfile(member).read()  # type: ignore[union-attr]
+    return files
+
+
+def _runtime_manifest(data: bytes) -> bytes:
+    """The package's manifest without `devDependencies` and `scripts`: the app installs what the package needs to run."""
+    manifest = json.loads(data)
+    for key in ("devDependencies", "scripts"):
+        manifest.pop(key, None)
+    return f"{json.dumps(manifest, indent=2)}\n".encode()
+
+
+def _app_baseline_commit() -> str:
+    try:
+        done = subprocess.run(  # noqa: S603, S607 - fixed arguments
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise PackFailedError(f"cannot read the app-baseline commit of {ROOT}: {error}") from error
+    return done.stdout.strip()
+
+
+def vendor_packages(
+    *, packages_dir: Path = PACKAGES_DIR, names: Sequence[str] = VENDORED, commit: str | None = None
+) -> dict[str, bytes]:
+    """Pack each package with `npm pack` and return `vendor/<name>/<file>` -> bytes, plus `vendor/README.md`.
+
+    A package whose `prepack` builds it gets `npm ci` first when it has no `node_modules`. Nothing is written
+    to the destination here, so a failure leaves no half-written app.
+    """
+    npm = shutil.which("npm")
+    if npm is None:
+        raise NpmNotFoundError("the node variant packs the app-baseline packages with npm, which is not on PATH")
+    commit = commit or _app_baseline_commit()
+    vendored: dict[str, bytes] = {}
+    rows: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="scaffold-pack-") as scratch:
+        for name in names:
+            folder = packages_dir / name
+            manifest_path = folder / "package.json"
+            if not manifest_path.is_file():
+                raise PackFailedError(f"{name}: {manifest_path} does not exist")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if "prepack" in manifest.get("scripts", {}) and not (folder / "node_modules").is_dir():
+                _npm(npm, ["ci", "--no-audit", "--no-fund"], folder, name)
+            out = Path(scratch) / name
+            out.mkdir()
+            listed = _npm(npm, ["pack", str(folder), "--pack-destination", str(out), "--silent"], folder, name)
+            tarball = out / listed.strip().splitlines()[-1]
+            for path, data in _tarball_files(tarball, name).items():
+                if path == "package.json":
+                    data = _runtime_manifest(data)
+                vendored[f"vendor/{name}/{path}"] = data
+            rows.append(f"| `{manifest['name']}` | {manifest['version']} | `vendor/{name}/` |")
+    table = "\n".join(rows)
+    vendored["vendor/README.md"] = (
+        "# vendor\n\n"
+        "Packages from app-baseline that this app depends on as `file:vendor/<name>`, because none is published.\n"
+        f"They were packed (`npm pack`) from app-baseline commit `{commit}`, with `devDependencies` and `scripts`\n"
+        "removed from each `package.json`.\n\n"
+        f"| Package | Version | Folder |\n| --- | --- | --- |\n{table}\n\n"
+        "## Refresh\n\n"
+        "1. In an app-baseline checkout at the commit you want, run\n"
+        "   `uv run python scripts/instantiate_scaffold.py <new-folder> --node`.\n"
+        "2. Replace this folder with `<new-folder>/vendor/`, and update the commit above.\n"
+        "3. Run `npm install` to refresh `package-lock.json`, then `npm run lint`, `npm test`, `npm run build` and\n"
+        "   `npm run check`.\n"
+    ).encode()
+    return vendored
+
+
+def _is_node_only(relative: Path) -> bool:
+    return relative.parts[0] in NODE_ONLY
+
+
+def instantiate(
+    dest: Path,
+    *,
+    python: bool,
+    node: bool,
+    scaffold_dir: Path = SCAFFOLD_DIR,
+    vendor: Callable[[], dict[str, bytes]] = vendor_packages,
+) -> list[Path]:
+    """Write the scaffold for the chosen variants into `dest`; return the written paths, relative to `dest`.
+
+    `vendor` returns the packed packages as `path -> bytes`; it runs only for the node variant, before anything
+    is written.
+    """
     chosen = {name for name, on in (("python", python), ("node", node)) if on}
     if not chosen:
         raise NoVariantError("choose at least one variant: python, node")
@@ -75,14 +209,29 @@ def instantiate(dest: Path, *, python: bool, node: bool, scaffold_dir: Path = SC
         raise DestinationNotADirectoryError(f"{dest} exists and is not a directory")
     if dest.exists() and any(dest.iterdir()):
         raise DestinationNotEmptyError(f"{dest} is not empty")
+    vendored = vendor() if "node" in chosen else {}
     written: list[Path] = []
     for source in sorted(p for p in scaffold_dir.rglob("*") if p.is_file()):
         relative = source.relative_to(scaffold_dir)
+        if SKIPPED_FOLDERS.intersection(relative.parts) or (_is_node_only(relative) and "node" not in chosen):
+            continue
         target = dest / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        text = _render(source.read_text(encoding="utf-8"), chosen, relative.as_posix())
-        target.write_text(text, encoding="utf-8", newline="\n")
+        data = source.read_bytes()
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = None
+        if text is None or "\0" in text:
+            target.write_bytes(data)
+        else:
+            target.write_text(_render(text, chosen, relative.as_posix()), encoding="utf-8", newline="\n")
         written.append(relative)
+    for name, data in sorted(vendored.items()):
+        target = dest / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        written.append(Path(name))
     return written
 
 
@@ -90,7 +239,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dest", type=Path, help="empty or new directory to write into")
     parser.add_argument("--python", action="store_true", help="include the shared Python CI job")
-    parser.add_argument("--node", action="store_true", help="include the Node lint and test job")
+    parser.add_argument("--node", action="store_true", help="include the Next.js starter app and its Node CI job")
     args = parser.parse_args(argv)
     try:
         written = instantiate(args.dest, python=args.python, node=args.node)

@@ -12,7 +12,7 @@ match. Both read the pin from the files themselves; nothing here names a host, c
 | `.github/workflows/claude-code-review.yml`, job `review` | the shared review loop, off until `CLAUDE_REVIEW_ENABLED` is `true` | always |
 | `.github/workflows/ci.yml`, job `runner` | the shared runner selector (`select-runner.yml`) | always |
 | `.github/workflows/ci.yml`, job `python` | the shared Python CI (`python-ci.yml`) | the repo has Python (uv) |
-| `.github/workflows/ci.yml`, job `node` | nothing shared: a local `npm ci`, `npm run lint`, `npm test` job | the repo has Node |
+| `.github/workflows/ci.yml`, job `node` | nothing shared: a local `npm ci`, lint, test, build and browser-check job (Chrome is on the hosted image) | the repo has Node |
 | `.github/workflows/ci.yml`, job `ci-ok` | nothing: the one gate that needs every other job, on `ubuntu-latest` | always |
 
 Every `uses:` of `ci-workflows` and every `tooling-ref` carries the same 40-character commit. The pin is
@@ -32,8 +32,8 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
    variants are kept, and the marker lines are removed.
 3. Copy `.github/workflows/` from the instance into the repository.
 4. A Python repo also needs the pre-commit and ruff files from `examples/python-uv-repo/` of
-   `ci-workflows` (the `python` job runs them); see `docs/python-ci.md` there. A Node repo needs `lint` and
-   `test` scripts in `package.json` and a lockfile. Set `working-directory` in the `node` job if
+   `ci-workflows` (the `python` job runs them); see `docs/python-ci.md` there. A Node repo needs `lint`, `test`,
+   `build` and `check` scripts in `package.json` and a lockfile; the `--node` instance is the Next.js starter that has them (see below). Set `working-directory` in the `node` job if
    `package.json` is not at the root.
 5. To use self-hosted runners for a private repository, the owner sets the repository variables `CI_RUNS_ON` and
    `CI_TRUSTED_ACTORS` (see Runners below). Leave both unset to run everything on GitHub-hosted runners.
@@ -120,3 +120,21 @@ The scaffold and the check do not do these, and an agent does not set secrets or
 Choose a reviewed commit of `ci-workflows`, replace it in every `uses:` and `tooling-ref` of the repo's
 workflow files in one pull request, run the check, and update `scaffold/app/` here in the same way so new
 repos start from the current pin.
+
+## The node starter
+
+`--node` also writes a runnable Next.js 16 app, not only the workflow: an npm-workspaces project with `packages/pages`
+(the page, as a React package built only from `@datacrew-space/ui-kit`), `web` (the Next.js app that renders it),
+`tokens.json` and the generated `web/app/tokens.css`, browser `checks/`, and a committed lockfile. Nothing from
+app-baseline is published, so instantiating packs `ui-kit`, `browser-checks` and `design-tooling` with `npm pack`
+into `vendor/<name>/` (needs npm; `ui-kit` gets an `npm ci` first when it has no `node_modules`), and the app depends
+on `file:vendor/<name>`. `vendor/README.md` in the instance records the versions, the app-baseline commit and how to
+refresh. The instance works with no edits:
+
+```
+uv run python scripts/instantiate_scaffold.py ../my-app --node
+cd ../my-app && npm ci && npm run lint && npm test && npm run build && npm run check
+```
+
+A python-only instance has none of these files and needs no npm. This repository's `starter` job does exactly the
+steps above on a fresh instance, then the conformance check.

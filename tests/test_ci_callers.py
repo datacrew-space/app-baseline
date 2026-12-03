@@ -156,7 +156,15 @@ def test_gate_outcome_for_each_runner_and_job_result(runner, other, expected):
     gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
     assert (
         _gate_run(
-            gate, {"runner": runner, "python": other, "design-tooling": other, "ui-kit": other, "browser-checks": other}
+            gate,
+            {
+                "runner": runner,
+                "python": other,
+                "design-tooling": other,
+                "ui-kit": other,
+                "browser-checks": other,
+                "starter": other,
+            },
         )
         == expected
     )
@@ -207,7 +215,7 @@ def test_with_no_variables_set_every_job_of_the_scaffold_is_hosted():
 
 @pytest.mark.parametrize(("python", "node"), [(True, False), (False, True), (True, True)])
 def test_with_no_variables_set_every_job_of_each_instance_is_hosted(tmp_path, python, node):
-    instantiate_scaffold.instantiate(tmp_path / "app", python=python, node=node)
+    instantiate_scaffold.instantiate(tmp_path / "app", python=python, node=node, vendor=dict)
     assert _wiring_problems(tmp_path / "app") == []
 
 
@@ -233,3 +241,28 @@ def test_browser_checks_job_is_gated_and_runs_the_package_tests():
     assert job["defaults"]["run"]["working-directory"] == "packages/browser-checks"
     commands = [step["run"] for step in job["steps"] if "run" in step]
     assert commands == ["npm ci", "npx playwright-core install ffmpeg", "npm test", "npm run test:apps"]
+
+
+def test_starter_job_is_gated_and_runs_the_instantiated_app():
+    workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    assert "starter" in workflow["jobs"]["ci-ok"]["needs"]
+    steps = workflow["jobs"]["starter"]["steps"]
+    commands = [step["run"] for step in steps if "run" in step]
+    assert commands == [
+        "uv sync",
+        'uv run python scripts/instantiate_scaffold.py "$RUNNER_TEMP/starter" --node',
+        "npm ci",
+        "npm run lint",
+        "npm test",
+        "npm run build",
+        "npm run check",
+        'uv run python scripts/ci_conformance.py "$RUNNER_TEMP/starter"',
+    ]
+    npm_steps = [step for step in steps if str(step.get("run", "")).startswith("npm")]
+    assert {step["working-directory"] for step in npm_steps} == {"${{ runner.temp }}/starter"}
+
+
+def test_instance_node_job_builds_and_runs_the_browser_check():
+    instance = yaml.safe_load((SCAFFOLD / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    commands = [step["run"] for step in instance["jobs"]["node"]["steps"] if "run" in step]
+    assert commands == ["npm ci", "npm run lint", "npm test", "npm run build", "npm run check"]
