@@ -128,7 +128,7 @@ export async function runChecks(options) {
         args: ["--autoplay-policy=no-user-gesture-required", ...launchArgs],
       });
     } catch (error) {
-      throw new BrowserLaunchError(`could not launch Chrome (set CHROME_PATH to a Chrome or Chromium executable): ${error.message}`, { cause: error });
+      throw new BrowserLaunchError(`could not launch Chrome${chromePath ? ` from ${chromePath}` : ""} (set CHROME_PATH to a Chrome or Chromium executable): ${error.message}`, { cause: error });
     }
 
     const results = [];

@@ -3,6 +3,8 @@ import { spawn, spawnSync } from "node:child_process";
 import net from "node:net";
 import { ServerExitedError, ServerTimeoutError, UsageError } from "./errors.mjs";
 
+// On Windows npm, npx, pnpm and yarn are .cmd shims, which only a shell can start.
+const NEEDS_SHELL = process.platform === "win32" ? /^(npm|npx|pnpm|yarn)$/i : /^$/;
 const HOST = "127.0.0.1";
 const TAIL_BYTES = 4000;
 const POLL_MS = 100;
@@ -23,7 +25,7 @@ const KILL_GRACE_MS = 5000;
  * @property {Record<string, string>} [env]  Added to process.env. PORT is set to the port picked.
  * @property {string} [path]  Path of the app's front page on the server. Default "/".
  * @property {number} [readyTimeoutMs]  How long to wait for the URL to answer. Default 30000.
- * @property {boolean} [shell]  Run through a shell (needed for `npm`/`npx` on Windows).
+ * @property {boolean} [shell]  Run through a shell. Default: true on Windows for npm, npx, pnpm and yarn, else false.
  */
 
 /** Ask the OS for a free port on 127.0.0.1. */
@@ -71,7 +73,7 @@ async function answers(url) {
  * @returns {Promise<ServerHandle>}
  */
 export async function startServer(options = {}) {
-  const { start, command, args = [], cwd, env = {}, path = "/", readyTimeoutMs = 30000, shell = false } = options;
+  const { start, command, args = [], cwd, env = {}, path = "/", readyTimeoutMs = 30000, shell = NEEDS_SHELL.test(options.command ?? "") } = options;
   if (start !== undefined) {
     if (typeof start !== "function") throw new UsageError("server.start must be a function returning { url, stop }");
     const handle = await start();

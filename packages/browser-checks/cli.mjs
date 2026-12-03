@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // browser-checks <checks-file.mjs> [--only name]... [--screenshots dir]
 // Exit 0: every check passed. 1: a check failed. 2: usage or setup error (bad file, server or Chrome did not start).
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { BrowserChecksError, UsageError } from "./errors.mjs";
@@ -12,6 +12,12 @@ const USAGE = `Usage: browser-checks <checks-file.mjs> [--only <name>]... [--scr
 
 The checks file exports: checks (required), and server or servers (+ targets), screenshotsDir.
 Exit codes: 0 all checks passed, 1 a check failed, 2 usage or setup error.`;
+
+/** A relative `cwd` in a checks file means "next to the checks file", whatever folder the command runs in. */
+function anchorCwd(server, folder) {
+  if (!server || typeof server.cwd !== "string") return server;
+  return { ...server, cwd: resolve(folder, server.cwd) };
+}
 
 export async function main(argv, { out = console.log, err = console.error } = {}) {
   let parsed;
@@ -39,8 +45,8 @@ export async function main(argv, { out = console.log, err = console.error } = {}
       throw error;
     }
     const results = await runChecks({
-      server: spec.server,
-      servers: spec.servers,
+      server: anchorCwd(spec.server, dirname(file)),
+      servers: spec.servers && Object.fromEntries(Object.entries(spec.servers).map(([key, server]) => [key, anchorCwd(server, dirname(file))])),
       targets: spec.targets,
       checks: spec.checks,
       screenshotsDir: parsed.values.screenshots ?? spec.screenshotsDir,

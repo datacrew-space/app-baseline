@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 const flag = process.argv.indexOf("--port");
 const port = Number(flag > 0 ? process.argv[flag + 1] : process.env.PORT);
 const mode = process.env.FIXTURE_MODE;
+if (process.env.FIXTURE_IGNORE_SIGTERM) process.on("SIGTERM", () => {});
 
 if (mode === "exit") {
   console.error("fixture failed: boom on startup");
