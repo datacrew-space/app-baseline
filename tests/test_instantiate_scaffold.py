@@ -29,6 +29,7 @@ NODE_FILES = (
     "eslint.config.mjs",
     "tokens.json",
     "web",
+    "host",
     "packages",
     "scripts",
     "checks",

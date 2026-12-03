@@ -13,3 +13,4 @@ export interface PageEntry {
 }
 
 export const pages: readonly PageEntry[] = [{ path: routes.home, title: "Starter", Page: StarterPage }];
+export { InvalidPrefixError, withPrefix } from "./prefix.js";

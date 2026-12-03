@@ -5,6 +5,6 @@ import nextTypescript from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
-  { settings: { next: { rootDir: "web/" } } },
-  globalIgnores(["**/node_modules/**", "**/.next/**", "packages/*/dist/**", "vendor/**", "screenshots/**", "web/next-env.d.ts"]),
+  { settings: { next: { rootDir: ["web/", "host/"] } } },
+  globalIgnores(["**/node_modules/**", "**/.next/**", "packages/*/dist/**", "vendor/**", "screenshots/**", "web/next-env.d.ts", "host/next-env.d.ts"]),
 ]);
