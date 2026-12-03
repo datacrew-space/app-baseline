@@ -25,7 +25,7 @@ def test_callers_conform_to_the_scaffold():
 
 def test_review_job_is_off_unless_variable_is_true():
     review = yaml.safe_load((WORKFLOWS / "claude-code-review.yml").read_text(encoding="utf-8"))
-    assert "vars.CLAUDE_REVIEW_ENABLED == 'true'" in review["jobs"]["review"]["if"]
+    assert "vars.CI_CODE_REVIEWER_ENABLED == 'true'" in review["jobs"]["review"]["if"]
 
 
 def _responder_problem(directory: Path) -> str | None:
