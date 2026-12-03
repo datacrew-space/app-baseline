@@ -136,7 +136,10 @@ def test_gate_that_does_not_fail_on_cancelled_is_named(instance):
     assert any("cancelled" in d.difference for d in check(instance))
 
 
-GATE_IF = "if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}"
+GATE_IF = (
+    "if: ${{ needs.runner.result != 'success' || contains(needs.*.result, 'failure')"
+    " || contains(needs.*.result, 'cancelled') }}"
+)
 
 
 def test_gate_condition_with_and_instead_of_or_is_named(instance):
@@ -162,8 +165,8 @@ def test_gate_step_with_continue_on_error_is_named(instance):
 def test_emptied_review_caller_is_named(instance, content):
     _wf(instance, "claude-code-review.yml").write_text(content, encoding="utf-8", newline="\n")
     drift = check(instance)
-    assert [d.file for d in drift] == [".github/workflows/claude-code-review.yml"]
-    assert "claude-code-review.yml" in drift[0].difference and "no job calls" in drift[0].difference
+    assert {d.file for d in drift} == {".github/workflows/claude-code-review.yml"}
+    assert any("claude-code-review.yml" in d.difference and "no job calls" in d.difference for d in drift)
 
 
 def test_differently_cased_owner_cannot_bypass_the_pin_check(instance):
@@ -218,7 +221,7 @@ def test_empty_unrelated_workflow_is_skipped(instance, content):
 
 def test_empty_gate_file_is_reported_not_raised(instance):
     _wf(instance, "ci.yml").write_text("", encoding="utf-8", newline="\n")
-    assert [d.difference for d in check(instance)] == ["no `ci-ok` job"]
+    assert "no `ci-ok` job" in [d.difference for d in check(instance)]
 
 
 def test_caller_files_come_from_the_given_scaffold_dir(tmp_path):
@@ -292,3 +295,186 @@ def test_instances_pass_actionlint(instance):
         text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _only(drift: list[Drift], file: str = "ci.yml") -> str:
+    assert {d.file for d in drift} == {f".github/workflows/{file}"}, drift
+    return _differences(drift, f".github/workflows/{file}")
+
+
+def _own_job(instance: Path) -> str:
+    return "python" if "python-ci.yml" in _wf(instance, "ci.yml").read_text(encoding="utf-8") else "node"
+
+
+def test_job_that_bypasses_the_selector_is_named(instance):
+    job = _own_job(instance)
+    if job == "python":
+        _edit(instance, "ci.yml", "runs-on: ${{ needs.runner.outputs.runs-on }}", "runs-on: '\"ubuntu-24.04\"'")
+    else:
+        _edit(instance, "ci.yml", "runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}", "runs-on: ubuntu-24.04")
+    assert f"job `{job}` does not take its runner from the selector" in _only(check(instance))
+
+
+def test_review_caller_that_bypasses_the_selector_is_named(instance):
+    _edit(
+        instance,
+        "claude-code-review.yml",
+        "runs-on: ${{ needs.runner.outputs.runs-on }}",
+        "runs-on: '\"ubuntu-24.04\"'",
+    )
+    assert "job `review` does not take its runner" in _only(check(instance), "claude-code-review.yml")
+
+
+def test_job_that_does_not_need_the_selector_is_named(instance):
+    job = _own_job(instance)
+    _edit(instance, "ci.yml", f"  {job}:\n    needs: runner\n", f"  {job}:\n")
+    assert f"job `{job}` uses the selector output but does not need `runner`" in _only(check(instance))
+
+
+@pytest.mark.parametrize("key", ["tooling-ref", "trusted-runs-on", "trusted-actors"])
+@pytest.mark.parametrize("file", ["ci.yml", "claude-code-review.yml"])
+def test_selector_without_an_input_is_named(instance, file, key):
+    text = _wf(instance, file).read_text(encoding="utf-8")
+    start = text.index("  runner:\n")
+    line = next(line for line in text[start:].splitlines() if line.strip().startswith(f"{key}:"))
+    _edit(instance, file, line + "\n", "")
+    assert f"job `runner` calls select-runner.yml without input `{key}`" in _differences(
+        check(instance), f".github/workflows/{file}"
+    )
+
+
+@pytest.mark.parametrize("file", ["ci.yml", "claude-code-review.yml"])
+def test_file_without_the_selector_job_is_named(instance, file):
+    _edit(instance, file, "  runner:\n", "  other:\n")
+    assert "no job `runner` calls select-runner.yml" in _differences(check(instance), f".github/workflows/{file}")
+
+
+def test_direct_self_hosted_label_is_named(instance):
+    _edit(
+        instance,
+        "ci.yml",
+        "  ci-ok:",
+        "  extra:\n    runs-on: [self-hosted, linux]\n    steps:\n      - run: id\n\n  ci-ok:",
+    )
+    out = _only(check(instance))
+    assert "outside the selector" in out and "job `extra` does not take its runner" in out
+
+
+def test_direct_use_of_the_runner_variable_is_named(instance):
+    _edit(
+        instance,
+        "claude-code-review.yml",
+        "runs-on: ${{ needs.runner.outputs.runs-on }}",
+        "runs-on: ${{ vars.CI_RUNS_ON }}",
+    )
+    assert "outside the selector" in _only(check(instance), "claude-code-review.yml")
+
+
+def test_gate_without_the_runner_clause_is_named(instance):
+    _edit(instance, "ci.yml", "needs.runner.result != 'success' || ", "")
+    assert "exact condition" in _only(check(instance))
+
+
+def test_gate_not_on_ubuntu_latest_is_named(instance):
+    _edit(
+        instance,
+        "ci.yml",
+        "    runs-on: ubuntu-latest\n    timeout-minutes: 5",
+        "    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}\n    timeout-minutes: 5",
+    )
+    assert "does not run on plain `ubuntu-latest`" in _only(check(instance))
+
+
+def test_gate_that_does_not_need_the_selector_is_named(instance):
+    path = _wf(instance, "ci.yml")
+    text = path.read_text(encoding="utf-8")
+    start = text.index("  ci-ok:")
+    gate = text[start:].replace("      - runner\n", "", 1).replace("[runner, ", "[", 1)
+    path.write_text(text[:start] + gate, encoding="utf-8", newline="\n")
+    assert "does not list job(s) in needs: runner" in _only(check(instance))
+
+
+def _write(repo: Path, name: str, text: str) -> None:
+    _wf(repo, name).write_text(text, encoding="utf-8", newline="\n")
+
+
+def _other(body: str) -> str:
+    return "on: push\njobs:\n" + body
+
+
+@pytest.mark.parametrize("name", ["runner", "ci-ok"])
+def test_runner_or_ci_ok_job_in_another_file_is_judged_like_any_job(instance, name):
+    _write(instance, "other.yml", _other(f"  {name}:\n    runs-on: [linux]\n    steps:\n      - run: id\n"))
+    assert f"job `{name}` does not take its runner from the selector" in _only(check(instance), "other.yml")
+
+
+def test_runner_job_calling_another_shared_workflow_is_drift(instance):
+    _edit(instance, "ci.yml", "select-runner.yml@", "claude-code-review.yml@")
+    assert "no job `runner` calls select-runner.yml" in _differences(check(instance), ".github/workflows/ci.yml")
+
+
+def test_runner_job_with_a_direct_runs_on_in_another_file_is_judged_like_any_job(instance):
+    body = "  runner:\n    uses: ./.github/workflows/x.yml\n    with:\n      runs-on: '[\"linux\"]'\n"
+    _write(instance, "other.yml", _other(body))
+    assert "job `runner` does not take its runner from the selector" in _only(check(instance), "other.yml")
+
+
+@pytest.mark.parametrize(
+    "uses",
+    [
+        "datacrew-space/ci-workflows/.github/workflows/claude-mention.yml@PIN",
+        "./.github/workflows/x.yml",
+        "other-org/repo/.github/workflows/y.yml@v1",
+    ],
+)
+def test_any_reusable_workflow_with_a_direct_runs_on_is_named(instance, uses):
+    pin = SHA.search(_wf(instance, "ci.yml").read_text(encoding="utf-8")).group(1)
+    body = f'  x:\n    uses: {uses.replace("PIN", pin)}\n    with:\n      runs-on: \'["self-hosted","linux"]\'\n'
+    _write(instance, "other.yml", _other(body))
+    found = _differences(check(instance), ".github/workflows/other.yml")
+    assert "job `x` does not take its runner from the selector" in found
+
+
+def test_reusable_workflow_with_the_selector_output_needs_the_selector(instance):
+    body = "  x:\n    uses: ./.github/workflows/x.yml\n    with:\n      runs-on: ${{ needs.runner.outputs.runs-on }}\n"
+    _write(instance, "other.yml", _other(body))
+    assert "does not need `runner`" in _only(check(instance), "other.yml")
+
+
+def test_hosted_json_runs_on_of_a_reusable_workflow_conforms(instance):
+    body = "  x:\n    uses: ./.github/workflows/x.yml\n    with:\n      runs-on: '\"ubuntu-latest\"'\n"
+    _write(instance, "other.yml", _other(body))
+    assert check(instance) == []
+
+
+@pytest.mark.parametrize(
+    "runs_on",
+    ["${{ matrix.os }}", "[ubuntu-latest]", "{group: pool}", "${{ inputs.runner }}"],
+    ids=["matrix", "list", "group", "input"],
+)
+def test_job_name_or_matrix_runs_on_in_a_non_ci_file_is_named(instance, runs_on):
+    _write(instance, "other.yml", _other(f"  x:\n    runs-on: {runs_on}\n    steps:\n      - run: id\n"))
+    assert "job `x` does not take its runner from the selector" in _only(check(instance), "other.yml")
+
+
+def test_job_without_runs_on_or_uses_is_not_a_runner(instance):
+    _write(instance, "other.yml", _other("  x:\n    steps: []\n"))
+    assert check(instance) == []
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("trusted-runs-on", "'[\"self-hosted\"]'"),
+        ("trusted-actors", "${{ github.actor }}"),
+        ("trusted-actors", "'[\"trusted-user\"]'"),
+        ("trusted-runs-on", "${{ vars.CI_RUNS_ON || 'x' }}"),
+    ],
+)
+@pytest.mark.parametrize("file", ["ci.yml", "claude-code-review.yml"])
+def test_selector_input_that_is_not_the_variable_is_named(instance, file, key, value):
+    text = _wf(instance, file).read_text(encoding="utf-8")
+    start = text.index("  runner:\n")
+    line = next(line for line in text[start:].splitlines() if line.strip().startswith(f"{key}:"))
+    _edit(instance, file, line, f"      {key}: {value}")
+    assert f"input `{key}` is not exactly" in _differences(check(instance), f".github/workflows/{file}")

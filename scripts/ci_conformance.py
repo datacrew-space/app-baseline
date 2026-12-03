@@ -10,16 +10,29 @@ list means the callers conform. What it requires, compared with the scaffold:
   the scaffold's, so a repo consistently on an older commit conforms;
 - each caller job passes the inputs this repo requires of it (see REQUIRED_INPUTS), and the review caller
   passes both Infisical secrets, by name or with `secrets: inherit`;
-- `ci.yml` has a `ci-ok` job that runs exactly `if: always()`, needs every other job, and has a step that
-  fails on `failure` and `cancelled` over `needs.*.result`, so no hand-kept result list can fall behind
-  `needs`. That step's condition is exactly `contains(needs.*.result, 'failure') || contains(needs.*.result,
-  'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`;
+- `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared
+  `select-runner.yml` with `tooling-ref`, `trusted-runs-on: ${{ vars.CI_RUNS_ON }}` and
+  `trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}` exactly (a job of that name that calls anything else is
+  an ordinary job);
+- every job that runs code (any file except the `ci-ok` of `ci.yml`) takes its runner from that selector
+  (`runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}` and `needs: runner`) or is plain `ubuntu-latest`.
+  A job with `uses:` (shared, local or third-party) that has `with.runs-on` passes
+  `${{ needs.runner.outputs.runs-on }}` (and needs `runner`) or `'"ubuntu-latest"'`; `python-ci.yml` and
+  `claude-code-review.yml` of ci-workflows must pass it. `vars.CI_RUNS_ON` and a `self-hosted` label appear
+  nowhere else in a workflow file (only as the selector's `trusted-runs-on`);
+- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` with exactly `if: always()`, needs every other job
+  (so the selector too), and has a step that fails when the selector did not succeed or a needed job failed or
+  was cancelled, over `needs.*.result`, so no hand-kept result list can fall behind `needs`. That step's
+  condition is exactly `needs.runner.result != 'success' || contains(needs.*.result, 'failure') ||
+  contains(needs.*.result, 'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`;
 - `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`.
 
 A workflow file that is empty or has no `uses:` of ci-workflows is skipped; one that is not YAML raises.
 """
 
 import argparse
+import copy
+import json
 import re
 import sys
 from collections.abc import Sequence
@@ -36,7 +49,23 @@ USES = re.compile(r"^datacrew-space/ci-workflows/(\S+?)@(\S+)$", re.IGNORECASE)
 WORKFLOW_PATH = ".github/workflows/"
 INHERIT = "inherit"  # the value of `secrets:` that passes every secret of the caller
 ALWAYS = re.compile(r"^(?:\$\{\{\s*always\(\)\s*\}\}|always\(\))$")
-GATE_CONDITION = "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+SELECTOR_JOB = "runner"
+SELECTOR_TARGET = "select-runner.yml"
+SELECTOR_FILES = ("ci.yml", "claude-code-review.yml")
+SELECTOR_INPUTS = ("tooling-ref", "trusted-runs-on", "trusted-actors")
+SELECTOR_VALUES = {
+    "trusted-runs-on": "${{ vars.CI_RUNS_ON }}",
+    "trusted-actors": "${{ vars.CI_TRUSTED_ACTORS || '[]' }}",
+}
+RUNS_ON_TARGETS = ("python-ci.yml", "claude-code-review.yml")  # shared workflows that must pass `runs-on`
+HOSTED_JSON = '"ubuntu-latest"'  # the same, as the JSON a `runs-on` input takes
+SELECTED_OWN = "${{ fromJSON(needs.runner.outputs.runs-on) }}"
+SELECTED_SHARED = "${{ needs.runner.outputs.runs-on }}"
+HOSTED = "ubuntu-latest"
+DIRECT_RUNNER = re.compile(r"CI_RUNS_ON|self-hosted", re.IGNORECASE)
+GATE_CONDITION = (
+    "needs.runner.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+)
 GATE_CONDITIONS = (GATE_CONDITION, "${{ " + GATE_CONDITION + " }}")
 REQUIRED_CALLS = {"claude-code-review.yml": "claude-code-review.yml"}  # file -> shared workflow a job must call
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -89,6 +118,8 @@ def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
     if gate is None:
         return [Drift(display, f"no `{GATE_JOB}` job")]
     drift: list[Drift] = []
+    if str(gate.get("runs-on", "")).strip() != HOSTED:
+        drift.append(Drift(display, f"`{GATE_JOB}` does not run on plain `{HOSTED}`"))
     if not ALWAYS.fullmatch(str(gate.get("if", "")).strip()):
         drift.append(Drift(display, f"`{GATE_JOB}` does not run exactly `if: always()`"))
     steps = [step for step in gate.get("steps") or [] if isinstance(step, dict)]
@@ -115,6 +146,86 @@ def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
     if missing:
         drift.append(Drift(display, f"`{GATE_JOB}` does not list job(s) in needs: {', '.join(missing)}"))
     return drift
+
+
+def _squash(value: object) -> str:
+    return " ".join(str(value).split())
+
+
+def _needs(job: dict) -> set[str]:
+    needs = job.get("needs") or []
+    return {needs} if isinstance(needs, str) else set(needs)
+
+
+def _is_selector(name: str, job: dict) -> bool:
+    """True for the job that really calls the shared `select-runner.yml`."""
+    match = USES.match(str(job.get("uses", "")))
+    return (
+        name == SELECTOR_JOB
+        and match is not None
+        and match.group(1).lower().removeprefix(WORKFLOW_PATH) == SELECTOR_TARGET
+    )
+
+
+def _check_selector(display: str, jobs: dict[str, dict]) -> list[Drift]:
+    job = jobs.get(SELECTOR_JOB)
+    if job is None or not _is_selector(SELECTOR_JOB, job):
+        return [Drift(display, f"no job `{SELECTOR_JOB}` calls {SELECTOR_TARGET} of ci-workflows")]
+    inputs = job.get("with") or {}
+    drift = [
+        Drift(display, f"job `{SELECTOR_JOB}` calls {SELECTOR_TARGET} without input `{key}`")
+        for key in SELECTOR_INPUTS
+        if key not in inputs
+    ]
+    for key, value in SELECTOR_VALUES.items():
+        if key in inputs and _squash(inputs[key]) != value:
+            drift.append(Drift(display, f"job `{SELECTOR_JOB}` input `{key}` is not exactly `{value}`"))
+    return drift
+
+
+def _runner_source(job: dict, target: str | None) -> tuple[bool, str | None, tuple[str, ...]]:
+    """What decides where `job` runs: (it runs on a runner, the value that sets it, the values allowed).
+
+    A job with `uses:` runs where its `with.runs-on` says; the value is required only for the shared
+    workflows in RUNS_ON_TARGETS and checked wherever it is present. A job with `runs-on` of its own is its own value.
+    """
+    if "uses" in job:
+        present = "runs-on" in (job.get("with") or {})
+        value = _squash(job["with"]["runs-on"]) if present else None
+        return target in RUNS_ON_TARGETS or present, value, (SELECTED_SHARED, HOSTED_JSON)
+    if "runs-on" in job:
+        return True, _squash(job["runs-on"]), (SELECTED_OWN, HOSTED)
+    return False, None, ()
+
+
+def _check_runners(display: str, jobs: dict[str, dict], is_gate_file: bool) -> list[Drift]:
+    """Every job that runs code takes its runner from the selector, or is plain hosted `ubuntu-latest`."""
+    drift: list[Drift] = []
+    for name, job in jobs.items():
+        if _is_selector(name, job) or (name == GATE_JOB and is_gate_file):
+            continue
+        match = USES.match(str(job.get("uses", "")))
+        target = match.group(1).lower().removeprefix(WORKFLOW_PATH) if match is not None else None
+        runs, value, allowed = _runner_source(job, target)
+        if not runs:
+            continue
+        if value not in allowed:
+            wanted = " or ".join(f"`{item}`" for item in allowed)
+            drift.append(Drift(display, f"job `{name}` does not take its runner from the selector: use {wanted}"))
+        elif value == allowed[0] and SELECTOR_JOB not in _needs(job):
+            drift.append(Drift(display, f"job `{name}` uses the selector output but does not need `{SELECTOR_JOB}`"))
+    return drift
+
+
+def _check_no_direct_runner(display: str, workflow: dict) -> list[Drift]:
+    """`vars.CI_RUNS_ON` and a self-hosted label belong only in the selector's `trusted-runs-on`."""
+    stripped = copy.deepcopy(workflow)
+    selector = (stripped.get("jobs") or {}).get(SELECTOR_JOB)
+    if isinstance(selector, dict) and isinstance(selector.get("with"), dict):
+        selector["with"].pop("trusted-runs-on", None)
+    if DIRECT_RUNNER.search(json.dumps(stripped, default=str)):
+        return [Drift(display, "names `CI_RUNS_ON` or a self-hosted label outside the selector's `trusted-runs-on`")]
+    return []
 
 
 def _note_pin(pins: dict[str, set[tuple[str, str]]], display: str, ref: str, kind: str) -> None:
@@ -184,7 +295,8 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR) -> list[Drift]:
     pins: dict[str, set[tuple[str, str]]] = {}  # commit or ref -> (file, "uses" or "tooling-ref")
     for path in sorted((repo / WORKFLOWS).glob("*.y*ml")):
         display = (WORKFLOWS / path.name).as_posix()
-        jobs = _jobs(_load(path, display))
+        workflow = _load(path, display)
+        jobs = _jobs(workflow)
         called: set[str] = set()
         for name, job in jobs.items():
             drift += _check_job(display, name, job, pins)
@@ -194,6 +306,9 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR) -> list[Drift]:
         required = REQUIRED_CALLS.get(path.name)
         if required is not None and required not in called:
             drift.append(Drift(display, f"no job calls {required} of ci-workflows"))
+        if path.name in SELECTOR_FILES:
+            drift += _check_selector(display, jobs)
+        drift += _check_runners(display, jobs, path.name == GATE_FILE) + _check_no_direct_runner(display, workflow)
         if path.name == GATE_FILE:
             drift += _check_gate(display, jobs)
     return drift + _check_pins(pins)

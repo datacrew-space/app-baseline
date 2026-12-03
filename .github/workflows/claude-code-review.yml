@@ -28,16 +28,27 @@ permissions:
   actions: read
 
 jobs:
+  # Chooses the runner for the review the same way ci.yml does (see there); it runs only when the review does.
+  runner:
+    if: ${{ vars.CLAUDE_REVIEW_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
+    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@f8011be4a38c618a17216bf5700a5b0bd55a8d77
+    permissions:
+      contents: read
+    with:
+      tooling-ref: f8011be4a38c618a17216bf5700a5b0bd55a8d77
+      trusted-runs-on: ${{ vars.CI_RUNS_ON }}
+      trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}
+
   review:
+    needs: runner
     # Opt-in: set the repository variable CLAUDE_REVIEW_ENABLED=true once the secrets exist.
     if: ${{ vars.CLAUDE_REVIEW_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
-    uses: datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@2e9a4b38f8898869f069320f338199cbe8bff567
+    uses: datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@f8011be4a38c618a17216bf5700a5b0bd55a8d77
     with:
-      tooling-ref: 2e9a4b38f8898869f069320f338199cbe8bff567
+      tooling-ref: f8011be4a38c618a17216bf5700a5b0bd55a8d77
       infisical-domain: ${{ vars.INFISICAL_DOMAIN }}
       infisical-project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
-      # Same runner variable as ci.yml, so the review runs where CI runs.
-      runs-on: ${{ vars.CI_RUNS_ON || '"ubuntu-latest"' }}
+      runs-on: ${{ needs.runner.outputs.runs-on }}
       # responder-bot-login: my-responder   # only if your responder App is not ci-review-responder
       # responder-bot-id: "123456"          # that App's bot user id; also change the cancel-in-progress
       #                                     # line above from ci-review-responder[bot] to it
@@ -48,7 +59,6 @@ jobs:
       #   */generated/*
       # reviewer-agent: .agents/agents/code-reviewer.md   # read from the BASE branch, not the PR; if it is
       # responder-agent: .agents/agents/review-responder.md # not there yet, the generic template is used (warning)
-      # runs-on: '["self-hosted", "linux"]'   # JSON; default is "ubuntu-latest"
       # push-runs-on: '"ubuntu-latest"'       # JSON; unset disables the responder's push
     secrets:
       INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
