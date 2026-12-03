@@ -40,7 +40,22 @@ describe("withPrefix", () => {
     expect(withPrefix("/a/b", "/a")).toBe("/a/b/a");
   });
 
-  it.each(["", "/", "app", "/app/", "/app?x", "/app#x"])("rejects the prefix %j", (prefix) => {
+  it("prefixes a package route that begins with the prefix text but is not the prefix (/application)", () => {
+    expect(withPrefix("/app", "/application/x")).toBe("/app/application/x");
+  });
+
+  it("is idempotent: a prefixed result is returned as it is", () => {
+    for (const href of ["/", "/x", "/x?y=1#z", "/app/x"]) {
+      const once = withPrefix("/tools", href);
+      expect(withPrefix("/tools", once)).toBe(once);
+    }
+  });
+
+  it("does not prefix a package route /tools/x again under /tools (documented limit: it cannot tell it from a prefixed link)", () => {
+    expect(withPrefix("/tools", "/tools/x")).toBe("/tools/x");
+  });
+
+  it.each(["", "/", "app", "/app/", "/app?x", "/app#x", "//x", "//app", "/a//b", "/a/./b", "/a/../b", "/a b", "/a\\b"])("rejects the prefix %j", (prefix) => {
     expect(() => withPrefix(prefix, "/")).toThrow(InvalidPrefixError);
   });
 });
