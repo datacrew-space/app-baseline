@@ -58,6 +58,9 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 - `ci.yml` has a `ci-ok` job that runs exactly `if: always()`, lists every other job in `needs`, and has a step
   that fails on `failure` and `cancelled` results over `needs.*.result`. There is no hand-kept result list, so
   a job added to `needs` is gated without a second edit. A skipped job does not fail the gate.
+  The step's condition is exactly `contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')`,
+  it has no `continue-on-error`, and its `run` ends in `exit 1`.
+- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`.
 - A workflow file that is empty or does not use `ci-workflows` is skipped. A file that is not YAML makes the
   check exit 2.
 
