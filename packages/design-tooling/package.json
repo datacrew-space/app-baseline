@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "description": "Design tooling for app repos: tokens to CSS, tokens-only lint, capture, compare, propose, and assets.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=22.12.0"
   },

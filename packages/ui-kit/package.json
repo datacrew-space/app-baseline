@@ -2,7 +2,7 @@
   "name": "@datacrew-space/ui-kit",
   "version": "0.1.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "description": "Token-only React components: every look comes from --ds-* variables generated from a tokens.json.",
   "type": "module",
   "engines": {
