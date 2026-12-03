@@ -20,6 +20,9 @@ The house defaults (stack, auth, logging, folders, skills, idea to delivery) are
 
 ## Rules for this repo
 
+- `ci-workflows` is the base this repo builds on. Its
+  [`set-up-ci-flows`](https://github.com/datacrew-space/ci-workflows/blob/main/skills/set-up-ci-flows/SKILL.md)
+  skill is the single list of what a repository adopts; follow it before adding CI agents or ticket setup.
 - CI is callers of `datacrew-space/ci-workflows` plus one `ci-ok` gate. Do not write workflow logic here that
   belongs in `ci-workflows`. Pin every `uses:` and every `tooling-ref` to the same 40-character commit and bump
   them together (`scripts/ci_conformance.py` enforces it, and `tests/test_ci_callers.py` runs it on this repo).
