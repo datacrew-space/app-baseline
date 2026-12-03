@@ -9,7 +9,7 @@ const values = (rows) => rows.map((row) => row.value);
 test("captures the fixture's colors, type, shape and layout", async () => {
   const capture = await captureFromFixture(fixture);
 
-  assert.equal(capture.schema, "diesel.design-capture/1");
+  assert.equal(capture.schema, "app-baseline.design-capture/1");
   assert.equal(capture.colors.background[0].value, "rgb(255, 250, 245)", "page background ranks first by area");
   assert.ok(values(capture.colors.background).includes("rgb(122, 92, 255)"), "button fill is found");
   assert.equal(capture.colors.text[0].value, "rgb(34, 34, 34)");

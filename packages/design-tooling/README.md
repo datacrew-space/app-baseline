@@ -27,4 +27,4 @@ npm test
 `test/install.test.mjs` packs the package, installs the tarball into a temporary app and runs each command.
 The capture tests drive a real Chrome; use a free port, never a dev server's.
 
-The `diesel.*` schema ids and the `diesel-capture` object group are frozen wire formats that existing capture files carry. If they are ever renamed, readers must accept both the old and the new ids.
+The written ids are `app-baseline.design-capture/1`, `app-baseline.capture-comparison/1` and `app-baseline.propose-evidence/1`, and the draft marker is `$extensions["app-baseline.propose"]`. Readers accept a capture under any `<name>.design-capture/1` schema, and recognise a draft marker under any `<name>.propose` key, so files written earlier under another name prefix stay usable (an edited draft is still never overwritten without `--overwrite-edited`).
