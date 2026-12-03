@@ -36,6 +36,7 @@ A different planning or review flow needs an ADR in the app's repo.
 
 ## Gaps
 
-- The "one sentence starts it" flow is not built yet (parent spec #41).
+- The "one sentence starts it" flow is [skills/start-app/SKILL.md](../../skills/start-app/SKILL.md). It has had no run
+  in a fresh interactive session yet.
 - This repository's own `AGENTS.md` says its review caller stays off until `CI_CODE_REVIEWER_ENABLED` is set,
   which differs from the `ci-workflows` skill's "on by default". Check the repo's caller and variable.
