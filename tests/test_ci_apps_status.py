@@ -350,13 +350,13 @@ def test_an_unrecognised_gate_is_unknown(callers, gate):
     assert ci_apps_status.exit_code([result]) == 2
 
 
-def test_a_gate_with_both_polarities_is_unknown(callers):
+def test_review_jobs_with_opposite_gates_are_unknown(callers):
     key = f"{WORKFLOWS}/claude-code-review.yml"
     commented = callers[key] + "\n# if: ${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' }}\n"
     assert _review({**callers, key: commented}).state == "ON"  # a comment does not count
-    gate = "review-off-notice:\n    if: vars.CI_CODE_REVIEWER_ENABLED == 'true'"
-    both = callers[key].replace("review-off-notice:", gate, 1)
-    assert _review({**callers, key: both}).state == "UNKNOWN"
+    second = _review_job("vars.CI_CODE_REVIEWER_ENABLED == 'true'").replace("  review:", "  review-two:")
+    both = _review_caller(_review_job("vars.CI_CODE_REVIEWER_ENABLED != 'false'"), second)
+    assert _review(both).state == "UNKNOWN"
 
 
 def test_on_by_default_with_missing_secret_and_variable_names_what_to_add(callers):
@@ -371,3 +371,42 @@ def test_on_by_default_with_missing_secret_and_variable_names_what_to_add(caller
 def test_a_failed_variables_read_stays_unknown_for_the_unset_default(callers):
     fake = FakeGh(callers, fail={f"repos/{REPO}/actions/variables": 403})
     assert _states(status(REPO, fake))["review"] == "UNKNOWN"
+
+
+def _review_caller(*jobs: str) -> dict[str, str]:
+    return {f"{WORKFLOWS}/claude-code-review.yml": "name: r\non: pull_request\njobs:\n" + "".join(jobs)}
+
+
+SHARED_REVIEW = "datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@da4a2a816e0b4c6977d55ccb9dceae2d41db71b1"  # pragma: allowlist secret
+
+
+def _review_job(gate: str) -> str:
+    return (
+        f"  review:\n    if: ${{{{ {gate} }}}}\n    uses: {SHARED_REVIEW}\n"
+        "    secrets:\n      INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}\n"
+        "      INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}\n"
+    )
+
+
+def _notice_job(gate: str) -> str:
+    return f"  review-off-notice:\n    if: ${{{{ {gate} }}}}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo off\n"
+
+
+@pytest.mark.parametrize("order", ["notice-first", "notice-last", "no-notice"])
+@pytest.mark.parametrize(
+    ("gate", "notice", "unset_state"),
+    [
+        ("vars.CI_CODE_REVIEWER_ENABLED != 'false'", "vars.CI_CODE_REVIEWER_ENABLED == 'false'", "ON"),
+        ("vars.CI_CODE_REVIEWER_ENABLED == 'true'", "vars.CI_CODE_REVIEWER_ENABLED != 'true'", "CALLER PRESENT, OFF"),
+    ],
+)
+def test_the_gate_is_read_only_from_the_job_that_calls_the_shared_review(order, gate, notice, unset_state):
+    review, off = _review_job(gate), _notice_job(notice)
+    jobs = {"notice-first": (off, review), "notice-last": (review, off), "no-notice": (review,)}[order]
+    result = _review(_review_caller(*jobs), variables=_without_reviewer())
+    assert result.state == unset_state
+
+
+def test_the_notice_alone_gives_no_gate_to_read():
+    caller = _review_caller(_notice_job("vars.CI_CODE_REVIEWER_ENABLED == 'false'"))
+    assert {r.app: r.state for r in status(REPO, FakeGh(caller))}["review"] == "NO CALLER"

@@ -30,6 +30,8 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+import yaml
+
 GH_TIMEOUT_SECONDS = 60
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SHARED = "datacrew-space/ci-workflows/.github/workflows/"
@@ -200,6 +202,26 @@ def _caller(texts: dict[str, str], target: str) -> str | None:
     return None
 
 
+def _gate_text(code: str, target: str) -> str:
+    """The `if` of every job whose `uses:` calls the shared `target`; other jobs (selector, off notice) are ignored.
+
+    The off notice's gate is the opposite of the review's, so reading the whole file would misjudge it. Text that
+    is not a YAML mapping of jobs gives "", which `_gate_mode` does not recognise.
+    """
+    try:
+        jobs = (yaml.safe_load(code) or {}).get("jobs")
+    except (yaml.YAMLError, AttributeError):
+        return ""
+    if not isinstance(jobs, dict):
+        return ""
+    pattern = re.compile(rf"^{re.escape(SHARED)}{re.escape(target)}@", re.IGNORECASE)
+    return "\n".join(
+        str(job.get("if", ""))
+        for job in jobs.values()
+        if isinstance(job, dict) and pattern.match(str(job.get("uses", "")))
+    )
+
+
 def _gate_mode(name: str, code: str) -> str | None:
     """How the caller gates on variable `name`, read from its code: ON_UNLESS_FALSE, OFF_UNLESS_TRUE or None.
 
@@ -215,16 +237,16 @@ def _gate_mode(name: str, code: str) -> str | None:
 
 
 def _switch(
-    read: list[str], switches: tuple[str, ...], variables: dict[str, str], code: str
+    read: list[str], switches: tuple[str, ...], variables: dict[str, str], gate: str
 ) -> tuple[bool, str | None, str]:
     """THE on/off rule: (is it on, what is wrong if not, a note). Change the rule here and nowhere else.
 
-    The gate is read from the caller `code`, not assumed: ON_UNLESS_FALSE callers are on when the variable is unset
+    The gate is read from the caller job that calls the shared workflow, not assumed: ON_UNLESS_FALSE callers are on when the variable is unset
     or anything but `false`; OFF_UNLESS_TRUE callers are on only when it is exactly `true`. A gate that cannot be
     recognised raises UnrecognisedGateError, which the caller reports as UNKNOWN.
     """
     name = read[0]
-    mode = _gate_mode(name, code)
+    mode = _gate_mode(name, gate)
     if mode is None:
         raise UnrecognisedGateError(
             f"the gate on variable {name} in the caller is not recognised "
@@ -258,7 +280,7 @@ def _app_status(
             f"the caller does not read {' or '.join(f'variable {n}' for n in switches)}, so it is not switchable",
         )
     try:
-        _, problem, note = _switch(read, switches, variables, code)
+        _, problem, note = _switch(read, switches, variables, _gate_text(code, target))
     except UnrecognisedGateError as error:
         return Status(app, UNKNOWN, str(error))
     switch_off = problem is not None

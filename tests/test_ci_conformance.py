@@ -630,3 +630,25 @@ def test_review_gate_that_is_not_recognised_is_named(instance, gate):
     _edit(instance, "claude-code-review.yml", "vars.CI_CODE_REVIEWER_ENABLED != 'false' &&", f"{gate} &&")
     _edit(instance, "claude-code-review.yml", "vars.CI_CODE_REVIEWER_ENABLED != 'false' &&", f"{gate} &&")
     assert "gate is not recognised" in _differences(check(instance), ".github/workflows/claude-code-review.yml")
+
+
+def _review_gate_drift(instance: Path) -> str:
+    return " | ".join(d.difference for d in check(instance) if "gate is not recognised" in d.difference)
+
+
+@pytest.mark.parametrize("review_gate", ["!= 'false'", "== 'true'"])
+def test_review_gate_is_read_only_from_the_job_that_calls_the_shared_review(instance, review_gate):
+    """The off notice's gate is the opposite of the review's; neither it nor the runner job decides the result."""
+    path = _wf(instance, "claude-code-review.yml")
+    text = path.read_text(encoding="utf-8")
+    notice_gate = "== 'false'" if review_gate == "!= 'false'" else "!= 'true'"
+    text = text.replace("!= 'false'", review_gate)
+    text = text.replace("== 'false' &&", f"{notice_gate} &&")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    assert _review_gate_drift(instance) == ""
+    # A runner with a gate nobody recognises does not matter, and a bad gate on the review job still does.
+    _edit(instance, "claude-code-review.yml", f"vars.CI_CODE_REVIEWER_ENABLED {review_gate} &&", "vars.X &&")
+    _edit(instance, "claude-code-review.yml", f"vars.CI_CODE_REVIEWER_ENABLED {review_gate} &&", "vars.Y &&")
+    assert "job `review` gate is not recognised" in _review_gate_drift(instance)
+    assert "job `runner`" not in _review_gate_drift(instance)
+    assert "review-off-notice" not in _review_gate_drift(instance)
