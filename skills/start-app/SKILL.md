@@ -23,6 +23,8 @@ setup questions. Every step ends with a check you can run. Resume at the first s
   "build X scaffolded off of app-baseline" counts as yes to creating the triage labels in that new repository; in an
   existing repository, ask first.
 - Name no client, product, person or host in what you write.
+- The `ci-workflows` links below are pinned on their own; the conformance check does not cover
+  them, so move both together when you update the CI callers' pin.
 
 ## Steps
 
