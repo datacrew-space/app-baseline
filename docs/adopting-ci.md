@@ -8,10 +8,12 @@ match. Both read the pin from the files themselves; nothing here names a host, c
 
 | File | Calls | Kept when |
 |---|---|---|
-| `.github/workflows/claude-code-review.yml` | the shared review loop, off until `CLAUDE_REVIEW_ENABLED` is `true` | always |
+| `.github/workflows/claude-code-review.yml`, job `runner` | the shared runner selector (`select-runner.yml`), only when the review runs | always |
+| `.github/workflows/claude-code-review.yml`, job `review` | the shared review loop, off until `CLAUDE_REVIEW_ENABLED` is `true` | always |
+| `.github/workflows/ci.yml`, job `runner` | the shared runner selector (`select-runner.yml`) | always |
 | `.github/workflows/ci.yml`, job `python` | the shared Python CI (`python-ci.yml`) | the repo has Python (uv) |
 | `.github/workflows/ci.yml`, job `node` | nothing shared: a local `npm ci`, `npm run lint`, `npm test` job | the repo has Node |
-| `.github/workflows/ci.yml`, job `ci-ok` | nothing: the one gate that needs every other job | always |
+| `.github/workflows/ci.yml`, job `ci-ok` | nothing: the one gate that needs every other job, on `ubuntu-latest` | always |
 
 Every `uses:` of `ci-workflows` and every `tooling-ref` carries the same 40-character commit. The pin is
 not moved when you instantiate; bump it later in one reviewed change that edits all of them together.
@@ -33,7 +35,8 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
    `ci-workflows` (the `python` job runs them); see `docs/python-ci.md` there. A Node repo needs `lint` and
    `test` scripts in `package.json` and a lockfile. Set `working-directory` in the `node` job if
    `package.json` is not at the root.
-5. Set the repository variable `CI_RUNS_ON` (JSON) only if the repo cannot use GitHub-hosted runners.
+5. To use self-hosted runners for a private repository, the owner sets the repository variables `CI_RUNS_ON` and
+   `CI_TRUSTED_ACTORS` (see Runners below). Leave both unset to run everything on GitHub-hosted runners.
 6. Check the result from this repository, against the repository's checkout:
 
    ```
@@ -55,14 +58,35 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
   the tooling is pinned with the workflow (the shared Python workflow itself defaults it to empty). The inputs are
   `tooling-ref` and, for the review loop, `infisical-domain`, `infisical-project-slug` and the two
   `INFISICAL_CLIENT_*` secrets (named, or passed with `secrets: inherit`).
-- `ci.yml` has a `ci-ok` job that runs exactly `if: always()`, lists every other job in `needs`, and has a step
-  that fails on `failure` and `cancelled` results over `needs.*.result`. There is no hand-kept result list, so
-  a job added to `needs` is gated without a second edit. A skipped job does not fail the gate.
-  The step's condition is exactly `contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')`,
-  it has no `continue-on-error`, and its `run` ends in `exit 1`.
+- `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared `select-runner.yml`
+  with `tooling-ref`, `trusted-runs-on` and `trusted-actors`.
+- Every job that runs code takes its runner from the selector (`runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}`
+  and `needs: runner`) or is plain `ubuntu-latest`. A call of a shared workflow that accepts `runs-on` passes
+  `${{ needs.runner.outputs.runs-on }}` and needs `runner`. `vars.CI_RUNS_ON` and a `self-hosted` label appear
+  nowhere else in a workflow file; only the selector's `trusted-runs-on` reads the variable.
+- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` with exactly `if: always()`, lists every other job in
+  `needs` (so the selector too), and has a step that fails when the selector did not succeed or a needed job
+  failed or was cancelled, over `needs.*.result`. There is no hand-kept result list, so a job added to `needs`
+  is gated without a second edit. A job skipped on purpose does not fail the gate, but a skipped selector does.
+  The step's condition is exactly `needs.runner.result != 'success' || contains(needs.*.result, 'failure') ||
+  contains(needs.*.result, 'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`.
 - `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`.
 - A workflow file that is empty or does not use `ci-workflows` is skipped. A file that is not YAML makes the
   check exit 2.
+
+## Runners
+
+Every run picks its runner with the shared `select-runner.yml` of `ci-workflows`, in the job `runner` of both
+workflow files. self-hosted runners are used only when the repository is private, the run is a push, pull request or manual run,
+the actor and the pull request author are in `CI_TRUSTED_ACTORS`, and a pull request comes from a branch of the
+same repository. Every other run, and every run while a variable is unset, uses GitHub-hosted `ubuntu-latest`.
+The owner sets two repository variables: `CI_RUNS_ON` (a JSON label such as `["self-hosted","linux"]`) and
+`CI_TRUSTED_ACTORS` (a JSON array of logins). Keep self-hosted runners off public repositories: a pull request
+there can edit the workflow files and the selector with them. The `ci-ok` gate runs on `ubuntu-latest` and fails
+unless the selector succeeded.
+Every job except `ci-ok` needs `runner`. Your own jobs use `runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}`;
+calls of shared workflows pass `runs-on: ${{ needs.runner.outputs.runs-on }}`. `docs/select-runner.md` of
+`ci-workflows` has the full rule and its limits. Setting the variables is a human step.
 
 ## Where this differs from the ci-workflows onboarding
 
@@ -84,6 +108,7 @@ The scaffold and the check do not do these, and an agent does not set secrets or
 - Create and install the GitHub Apps on the repository.
 - Set the repository secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`.
 - Set the repository variables `INFISICAL_DOMAIN` and `INFISICAL_PROJECT_SLUG`.
+- Only to use self-hosted runners on a private repository: set `CI_RUNS_ON` and `CI_TRUSTED_ACTORS`.
 - Set the repository variable `CLAUDE_REVIEW_ENABLED` to `true`, last, once the secrets exist.
 
 ## Bumping the pin
