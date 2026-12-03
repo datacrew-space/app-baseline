@@ -20,7 +20,7 @@ SHA = re.compile(r"@([0-9a-f]{40})")
 def instance(request, tmp_path) -> Path:
     python, node = request.param
     dest = tmp_path / "app"
-    instantiate_scaffold.instantiate(dest, python=python, node=node)
+    instantiate_scaffold.instantiate(dest, python=python, node=node, vendor=dict)
     return dest
 
 
