@@ -12,7 +12,9 @@ list means the callers conform. What it requires, compared with the scaffold:
   passes both Infisical secrets, by name or with `secrets: inherit`;
 - `ci.yml` has a `ci-ok` job that runs exactly `if: always()`, needs every other job, and has a step that
   fails on `failure` and `cancelled` over `needs.*.result`, so no hand-kept result list can fall behind
-  `needs`.
+  `needs`. That step's condition is exactly `contains(needs.*.result, 'failure') || contains(needs.*.result,
+  'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`;
+- `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`.
 
 A workflow file that is empty or has no `uses:` of ci-workflows is skipped; one that is not YAML raises.
 """
@@ -34,6 +36,9 @@ USES = re.compile(r"^datacrew-space/ci-workflows/(\S+?)@(\S+)$", re.IGNORECASE)
 WORKFLOW_PATH = ".github/workflows/"
 INHERIT = "inherit"  # the value of `secrets:` that passes every secret of the caller
 ALWAYS = re.compile(r"^(?:\$\{\{\s*always\(\)\s*\}\}|always\(\))$")
+GATE_CONDITION = "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+GATE_CONDITIONS = (GATE_CONDITION, "${{ " + GATE_CONDITION + " }}")
+REQUIRED_CALLS = {"claude-code-review.yml": "claude-code-review.yml"}  # file -> shared workflow a job must call
 SHA = re.compile(r"[0-9a-f]{40}")
 REQUIRED_INPUTS = {
     "python-ci.yml": ("tooling-ref",),
@@ -86,11 +91,24 @@ def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
     drift: list[Drift] = []
     if not ALWAYS.fullmatch(str(gate.get("if", "")).strip()):
         drift.append(Drift(display, f"`{GATE_JOB}` does not run exactly `if: always()`"))
-    conditions = [str(step.get("if", "")) for step in gate.get("steps") or [] if isinstance(step, dict)]
-    if not any("needs.*.result" in c and "'failure'" in c and "'cancelled'" in c for c in conditions):
+    steps = [step for step in gate.get("steps") or [] if isinstance(step, dict)]
+    failing = [step for step in steps if " ".join(str(step.get("if", "")).split()) in GATE_CONDITIONS]
+    if not failing:
         drift.append(
-            Drift(display, f"`{GATE_JOB}` has no step that fails on `failure` and `cancelled` over `needs.*.result`")
+            Drift(
+                display,
+                f"`{GATE_JOB}` has no step with the exact condition `{GATE_CONDITION}`"
+                " (failing on `failure` and `cancelled` over `needs.*.result`)",
+            )
         )
+    for step in failing:
+        if step.get("continue-on-error") not in (None, False):
+            drift.append(Drift(display, f"`{GATE_JOB}` gate step has continue-on-error"))
+        lines = str(step.get("run", "")).strip().splitlines()
+        if not lines or lines[-1].strip() != "exit 1":
+            drift.append(Drift(display, f"`{GATE_JOB}` gate step does not end in `exit 1`"))
+    if gate.get("continue-on-error") not in (None, False):
+        drift.append(Drift(display, f"`{GATE_JOB}` has continue-on-error"))
     needs = gate.get("needs") or []
     needed = {needs} if isinstance(needs, str) else set(needs)
     missing = sorted(set(jobs) - {GATE_JOB} - needed)
@@ -167,8 +185,15 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR) -> list[Drift]:
     for path in sorted((repo / WORKFLOWS).glob("*.y*ml")):
         display = (WORKFLOWS / path.name).as_posix()
         jobs = _jobs(_load(path, display))
+        called: set[str] = set()
         for name, job in jobs.items():
             drift += _check_job(display, name, job, pins)
+            match = USES.match(str(job.get("uses", "")))
+            if match is not None:
+                called.add(match.group(1).lower().removeprefix(WORKFLOW_PATH))
+        required = REQUIRED_CALLS.get(path.name)
+        if required is not None and required not in called:
+            drift.append(Drift(display, f"no job calls {required} of ci-workflows"))
         if path.name == GATE_FILE:
             drift += _check_gate(display, jobs)
     return drift + _check_pins(pins)

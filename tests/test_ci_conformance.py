@@ -136,6 +136,36 @@ def test_gate_that_does_not_fail_on_cancelled_is_named(instance):
     assert any("cancelled" in d.difference for d in check(instance))
 
 
+GATE_IF = "if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}"
+
+
+def test_gate_condition_with_and_instead_of_or_is_named(instance):
+    _edit(instance, "ci.yml", "'failure') || contains", "'failure') && contains")
+    assert any("exact condition" in d.difference for d in check(instance))
+
+
+def test_gate_step_that_exits_0_is_named(instance):
+    _edit(instance, "ci.yml", "          exit 1", "          exit 0")
+    assert any("exit 1" in d.difference for d in check(instance))
+
+
+def test_gate_step_with_continue_on_error_is_named(instance):
+    _edit(instance, "ci.yml", GATE_IF, f"{GATE_IF}\n        continue-on-error: true")
+    assert any("continue-on-error" in d.difference for d in check(instance))
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["", "jobs: {}\n", "name: Claude Code Review\njobs:\n  review:\n    runs-on: x\n"],
+    ids=["empty", "jobs-empty", "job-without-call"],
+)
+def test_emptied_review_caller_is_named(instance, content):
+    _wf(instance, "claude-code-review.yml").write_text(content, encoding="utf-8", newline="\n")
+    drift = check(instance)
+    assert [d.file for d in drift] == [".github/workflows/claude-code-review.yml"]
+    assert "claude-code-review.yml" in drift[0].difference and "no job calls" in drift[0].difference
+
+
 def test_differently_cased_owner_cannot_bypass_the_pin_check(instance):
     review = _wf(instance, "claude-code-review.yml").read_text(encoding="utf-8")
     sha = SHA.search(review).group(1)
