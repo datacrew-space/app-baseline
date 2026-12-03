@@ -236,14 +236,12 @@ def _gate_mode(name: str, code: str) -> str | None:
     return ON_UNLESS_FALSE if unless_false else OFF_UNLESS_TRUE
 
 
-def _switch(
-    read: list[str], switches: tuple[str, ...], variables: dict[str, str], gate: str
-) -> tuple[bool, str | None, str]:
-    """THE on/off rule: (is it on, what is wrong if not, a note). Change the rule here and nowhere else.
+def _switch(read: list[str], switches: tuple[str, ...], variables: dict[str, str], gate: str) -> tuple[str | None, str]:
+    """THE on/off rule: (what is wrong if it is off, else None; a note). Change the rule here and nowhere else.
 
-    The gate is read from the caller job that calls the shared workflow, not assumed: ON_UNLESS_FALSE callers are on when the variable is unset
-    or anything but `false`; OFF_UNLESS_TRUE callers are on only when it is exactly `true`. A gate that cannot be
-    recognised raises UnrecognisedGateError, which the caller reports as UNKNOWN.
+    The gate is read from the caller job that calls the shared workflow, not assumed: ON_UNLESS_FALSE callers are
+    on when the variable is unset or anything but `false`; OFF_UNLESS_TRUE callers are on only when it is exactly
+    `true`. A gate that cannot be recognised raises UnrecognisedGateError, which the caller reports as UNKNOWN.
     """
     name = read[0]
     mode = _gate_mode(name, gate)
@@ -261,11 +259,11 @@ def _switch(
     extra = f" ({', '.join(others)} is set, but this caller does not read it)" if others else ""
     if mode == ON_UNLESS_FALSE:
         if variables.get(name) == "false":
-            return False, f"variable {name} is false{extra}", ""
-        return True, None, renamed or ("" if name in variables else f"on by default ({name} is not set)")
+            return f"variable {name} is false{extra}", ""
+        return None, renamed or ("" if name in variables else f"on by default ({name} is not set)")
     if any(variables.get(item) == "true" for item in read):
-        return True, None, renamed
-    return False, f"variable {name} is not true{extra}", ""
+        return None, renamed
+    return f"variable {name} is not true{extra}", ""
 
 
 def _app_status(
@@ -280,7 +278,7 @@ def _app_status(
             f"the caller does not read {' or '.join(f'variable {n}' for n in switches)}, so it is not switchable",
         )
     try:
-        _, problem, note = _switch(read, switches, variables, _gate_text(code, target))
+        problem, note = _switch(read, switches, variables, _gate_text(code, target))
     except UnrecognisedGateError as error:
         return Status(app, UNKNOWN, str(error))
     switch_off = problem is not None
