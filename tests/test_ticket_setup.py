@@ -74,7 +74,11 @@ def fake_gh(tmp_path):
 
 
 def _run(instance: Path, bin_dir: Path, state: Path, *, deny: bool = False, path: str | None = None):
-    env = {**os.environ, "FAKE_GH_STATE": state.as_posix(), "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    env = {
+        **os.environ,
+        "FAKE_GH_STATE": state.as_posix(),
+        "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+    }
     env.pop("FAKE_GH_DENY", None)
     if deny:
         env["FAKE_GH_DENY"] = "1"
