@@ -13,6 +13,11 @@ alongside it and does not depend on any infrastructure layer.
   Existing design skills are used as they are.
 - Name no client, product, person or host in prose, code or fixtures, so the repo stays safe to publish.
 
+## Patterns
+
+The house defaults (stack, auth, logging, folders, skills, idea to delivery) are in
+[docs/patterns/README.md](docs/patterns/README.md). Follow them; depart only with an ADR in the app's repo.
+
 ## Rules for this repo
 
 - CI is callers of `datacrew-space/ci-workflows` plus one `ci-ok` gate. Do not write workflow logic here that
