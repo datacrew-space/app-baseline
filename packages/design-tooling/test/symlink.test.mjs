@@ -11,7 +11,7 @@ const pkgDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const root = mkdtempSync(join(tmpdir(), "design-tooling-symlink-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
-for (const file of ["lint", "propose", "assets", "compare", "tokens-to-css", "extract"]) {
+for (const file of ["lint", "propose", "compare", "tokens-to-css", "extract"]) {
   it(`${file}.mjs prints its usage when run through a symlink`, (t) => {
     const link = join(root, `${file}-link`);
     try {

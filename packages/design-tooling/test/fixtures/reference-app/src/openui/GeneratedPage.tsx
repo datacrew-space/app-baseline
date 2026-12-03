@@ -1,8 +1,8 @@
 // Shows a screen written in OpenUI Lang, if the gate accepts it.
 //
-// The app itself calls no model. Two samples were written by hand to system-prompt.txt. The third,
-// live-screen.openui, is one model's reply to that prompt, recorded unedited,
-// with its origin in live-screen.json. All three take the same path: validateScreen first, Renderer
+// The app itself calls no model. Two samples were written by hand. The third,
+// live-screen.openui, is sample data shaped like a model's reply, with placeholder details
+// in live-screen.json. All three take the same path: validateScreen first, Renderer
 // only when it passes.
 import { Renderer } from "@openuidev/react-lang";
 import { Notice, Prose, Section, Stack } from "../components";
@@ -19,12 +19,12 @@ const SAMPLES: Record<string, { source: string; origin: string }> = {
   rejected: { source: rejected, origin: BY_HAND },
   live: {
     source: live,
-    origin: `This is one model’s reply, shown exactly as received: ${origin.servedModel} through ${origin.provider} on ${origin.generated}, given the library’s system prompt and the brief “${origin.brief}”`,
+    origin: `This is sample data shaped like a model’s reply (${origin.servedModel} through ${origin.provider}, ${origin.generated}), for the brief “${origin.brief}”`,
   },
 };
 const LINKS = [
   { sample: "", label: "the hand-written sample" },
-  { sample: "live", label: "a recorded model reply" },
+  { sample: "live", label: "a sample model-style reply" },
   { sample: "rejected", label: "a sample the gate refuses" },
 ];
 
