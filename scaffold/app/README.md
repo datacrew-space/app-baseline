@@ -95,7 +95,7 @@ described. Copy `tokens.css` into the host (or `@import` it by its relative path
 
 `npm test` also builds two broken copies of `host` and runs the checks on them: with no link wrapper the
 `links-stay-in-app` check must fail, and with no tokens import the `tokens-restyle` check must fail
-(`test/host-negatives.test.mjs`, about ten seconds).
+(`test/checks.test.mjs`, about ten seconds).
 # scaffold:end:node
 # scaffold:begin:python
 Python 3.13 with uv sits next to it. There is no Python project yet: run `uv init` to create one before you add code.
