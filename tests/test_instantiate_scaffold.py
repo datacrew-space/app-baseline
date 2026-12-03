@@ -1,8 +1,10 @@
 """Instantiating the scaffold: variants are selectable and the result is exactly the chosen blocks."""
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import instantiate_scaffold
@@ -326,3 +328,51 @@ def test_committed_lockfile_matches_the_packages_it_vendors():
         assert entry.get("dependencies", {}) == manifest.get("dependencies", {}), name
         assert entry.get("peerDependencies", {}) == manifest.get("peerDependencies", {}), name
         assert "devDependencies" not in entry, name
+
+
+def test_dot_destination_is_an_empty_current_directory_that_is_kept(tmp_path):
+    here = tmp_path / "app"
+    here.mkdir()
+    script = ROOT / "scripts" / "instantiate_scaffold.py"
+    done = subprocess.run(  # noqa: S603 - the interpreter running the tests and a repo script
+        [sys.executable, str(script), ".", "--python"], cwd=here, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    assert (here / ".github" / "workflows" / "ci.yml").is_file()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["app"]
+
+
+def test_failure_part_way_through_the_moves_leaves_an_existing_destination_empty(tmp_path, monkeypatch):
+    dest = tmp_path / "a"
+    dest.mkdir()
+    real = os.replace
+    moves = []
+
+    def failing(source, target):
+        if Path(target).parent == dest:
+            moves.append(target)
+            if len(moves) == 2:
+                raise OSError("cannot move")
+        real(source, target)
+
+    monkeypatch.setattr(instantiate_scaffold.os, "replace", failing)
+    with pytest.raises(WriteFailedError, match="cannot move"):
+        instantiate(dest, python=True, node=False)
+    assert len(moves) == 2
+    assert dest.is_dir() and list(dest.iterdir()) == []
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a"]
+    monkeypatch.setattr(instantiate_scaffold.os, "replace", real)
+    instantiate(dest, python=True, node=False)
+    assert (dest / ".github" / "workflows" / "ci.yml").is_file()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+@pytest.mark.parametrize("existing", [False, True])
+def test_created_folder_has_the_default_mode_not_the_staging_folders_0700(tmp_path, existing):
+    dest = tmp_path / "a"
+    if existing:
+        dest.mkdir()
+    umask = os.umask(0)
+    os.umask(umask)
+    instantiate(dest, python=True, node=False)
+    assert dest.stat().st_mode & 0o777 == 0o777 & ~umask

@@ -33,21 +33,81 @@ async function hydrated(page) {
   }
 }
 
-const styleOf = (page, selector, property) =>
-  page.$eval(selector, (element, name) => getComputedStyle(element).getPropertyValue(name), property);
-
-/** How the browser computes `value` for `property`, so a hex colour can be compared with a computed `rgb(...)`. */
-const computed = (page, property, value) =>
+/**
+ * The style as one comparable string. A colour is drawn on a canvas and read back as `rgba(...)`, because the browser
+ * serialises `#102030`, `rgb(...)` and `oklch(...)` differently in a computed style; any other value is as computed.
+ */
+const canonical = (page, property, text) =>
   page.evaluate(
-    ([name, text]) => {
-      const probe = document.body.appendChild(document.createElement("div"));
-      probe.style.setProperty(name, text);
-      const result = getComputedStyle(probe).getPropertyValue(name);
-      probe.remove();
-      return result;
+    ([name, value]) => {
+      if (!name.endsWith("color")) return value;
+      const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = "#000000"; // an unparseable colour leaves this, and shows as a mismatch
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      return `rgba(${context.getImageData(0, 0, 1, 1).data.join(", ")})`;
     },
-    [property, value],
+    [property, text],
   );
+
+const styleOf = (page, selector, property) =>
+  page
+    .$eval(selector, (element, name) => getComputedStyle(element).getPropertyValue(name), property)
+    .then((text) => canonical(page, property, text));
+
+/** How the browser computes `value` for `property` on a probe element, in the form `styleOf` returns. */
+const computed = (page, property, value) =>
+  page
+    .evaluate(
+      ([name, text]) => {
+        const probe = document.body.appendChild(document.createElement("div"));
+        probe.style.setProperty(name, text);
+        const result = getComputedStyle(probe).getPropertyValue(name);
+        probe.remove();
+        return result;
+      },
+      [property, value],
+    )
+    .then((text) => canonical(page, property, text));
+
+/** The token swap check for `tokens`, the app's `tokens.json` (the tests pass others). */
+export const tokensRestyle = (tokens) => ({
+  // The page takes its look from tokens.json: the watched styles first equal what the tokens give, so a page with
+  // no tokens loaded fails here. Then second tokens, each different from the first, are generated into a
+  // stylesheet and added to the same page, and the computed styles follow them with no component change.
+  name: "tokens-restyle",
+  run: async ({ open, shot }) => {
+    const page = await open();
+    const second = structuredClone(tokens);
+    const normalised = (property) => (value) => computed(page, property, value);
+    second.color.surface.$value = await firstDifferent(COLOURS, tokens.color.surface.$value, normalised("background-color"));
+    second.color.accent.$value = await firstDifferent(COLOURS, tokens.color.accent.$value, normalised("background-color"));
+    second.font["family-body"].$value = await firstDifferent(FAMILIES, tokens.font["family-body"].$value, normalised("font-family"));
+    const watched = [
+      [".kit-shell", "background-color", (set) => set.color.surface.$value],
+      [".kit-button[data-variant=\"primary\"]", "background-color", (set) => set.color.accent.$value],
+      [".kit-shell", "font-family", (set) => set.font["family-body"].$value],
+    ];
+    const before = await Promise.all(watched.map(([selector, property]) => styleOf(page, selector, property)));
+    for (const [index, [selector, property, valueOf]] of watched.entries()) {
+      const expected = await computed(page, property, valueOf(tokens));
+      if (before[index] !== expected) throw new Error(`${selector} ${property} is ${before[index]}, tokens.json gives ${expected}: are the tokens loaded?`);
+    }
+    await shot("first-tokens", page);
+    // The kit eases colour changes; without this the computed value read next is still on its way.
+    await page.addStyleTag({ content: `${tokensToCss(second)}
+*, *::before, *::after { transition: none !important; }
+` });
+    const after = await Promise.all(watched.map(([selector, property]) => styleOf(page, selector, property)));
+    for (const [index, [selector, property, valueOf]] of watched.entries()) {
+      if (before[index] === after[index]) throw new Error(`${selector} ${property} did not change with the tokens`);
+      const expected = await computed(page, property, valueOf(second));
+      if (after[index] !== expected) throw new Error(`${selector} ${property} is ${after[index]}, the tokens give ${expected}`);
+    }
+    await shot("second-tokens", page);
+  },
+});
 
 export const checks = [
   {
@@ -63,41 +123,5 @@ export const checks = [
       await shot("home", page);
     },
   },
-  {
-    // The page takes its look from tokens.json: the watched styles first equal what the tokens give, so a page with
-    // no tokens loaded fails here. Then second tokens, each different from the first, are generated into a
-    // stylesheet and added to the same page, and the computed styles follow them with no component change.
-    name: "tokens-restyle",
-    run: async ({ open, shot }) => {
-      const tokens = JSON.parse(readFileSync(resolve(root, "tokens.json"), "utf8"));
-      const page = await open();
-      const second = structuredClone(tokens);
-      const normalised = (property) => (value) => computed(page, property, value);
-      second.color.surface.$value = await firstDifferent(COLOURS, tokens.color.surface.$value, normalised("background-color"));
-      second.color.accent.$value = await firstDifferent(COLOURS, tokens.color.accent.$value, normalised("background-color"));
-      second.font["family-body"].$value = await firstDifferent(FAMILIES, tokens.font["family-body"].$value, normalised("font-family"));
-      const watched = [
-        [".kit-shell", "background-color", (set) => set.color.surface.$value],
-        [".kit-button[data-variant=\"primary\"]", "background-color", (set) => set.color.accent.$value],
-        [".kit-shell", "font-family", (set) => set.font["family-body"].$value],
-      ];
-      const before = await Promise.all(watched.map(([selector, property]) => styleOf(page, selector, property)));
-      for (const [index, [selector, property, valueOf]] of watched.entries()) {
-        const expected = await computed(page, property, valueOf(tokens));
-        if (before[index] !== expected) throw new Error(`${selector} ${property} is ${before[index]}, tokens.json gives ${expected}: are the tokens loaded?`);
-      }
-      await shot("first-tokens", page);
-      // The kit eases colour changes; without this the computed value read next is still on its way.
-      await page.addStyleTag({ content: `${tokensToCss(second)}
-*, *::before, *::after { transition: none !important; }
-` });
-      const after = await Promise.all(watched.map(([selector, property]) => styleOf(page, selector, property)));
-      for (const [index, [selector, property, valueOf]] of watched.entries()) {
-        if (before[index] === after[index]) throw new Error(`${selector} ${property} did not change with the tokens`);
-        const expected = await computed(page, property, valueOf(second));
-        if (after[index] !== expected) throw new Error(`${selector} ${property} is ${after[index]}, the tokens give ${expected}`);
-      }
-      await shot("second-tokens", page);
-    },
-  },
+  tokensRestyle(JSON.parse(readFileSync(resolve(root, "tokens.json"), "utf8"))),
 ];

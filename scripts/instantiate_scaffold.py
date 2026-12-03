@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 
@@ -242,22 +243,52 @@ def instantiate(
     if dest.exists() and any(dest.iterdir()):
         raise DestinationNotEmptyError(f"{dest} is not empty")
     vendored = vendor() if "node" in chosen else {}
-    # Write beside `dest` and rename, so a failed write leaves nothing behind and the retry is not refused.
+    # Write beside `dest`, then move the result in, so a failed write leaves nothing behind and the retry is not refused.
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", suffix=".partial", dir=dest.parent))
+        staging = _make_staging(dest)
     except OSError as error:
         raise WriteFailedError(f"cannot write beside {dest}: {error}") from error
     try:
         written = _write(staging, chosen, scaffold_dir, vendored)
-        if dest.exists():
-            dest.rmdir()  # empty, checked above
-        os.replace(staging, dest)
+        _move_in(staging, dest)
     except OSError as error:
         raise WriteFailedError(f"cannot write {dest}: {error}; nothing was left behind") from error
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return written
+
+
+def _make_staging(dest: Path) -> Path:
+    """A new folder beside `dest` with the default mode (`tempfile.mkdtemp` would make it 0700, and it may become `dest`)."""
+    while True:
+        staging = dest.parent / f".{dest.name}.{uuid.uuid4().hex[:8]}.partial"
+        try:
+            staging.mkdir()
+        except FileExistsError:
+            continue
+        return staging
+
+
+def _move_in(staging: Path, dest: Path) -> None:
+    """Make `staging` the folder `dest`. An existing empty `dest` is kept (it may be the working directory): the
+    entries move into it, and on a failure only the entries moved so far are removed, so it is empty again."""
+    if not dest.exists():
+        os.replace(staging, dest)
+        return
+    moved: list[Path] = []
+    try:
+        for entry in sorted(staging.iterdir()):
+            target = dest / entry.name
+            os.replace(entry, target)
+            moved.append(target)
+    except OSError:
+        for target in moved:
+            if target.is_dir() and not target.is_symlink():
+                shutil.rmtree(target, ignore_errors=True)
+            else:
+                target.unlink(missing_ok=True)
+        raise
 
 
 def _write(out: Path, chosen: set[str], scaffold_dir: Path, vendored: dict[str, bytes]) -> list[Path]:

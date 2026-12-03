@@ -9,7 +9,7 @@ import { StarterPage } from "@app/pages";
 import { runChecks } from "@datacrew-space/browser-checks";
 import { tokensToCss } from "@datacrew-space/design-tooling/tokens-to-css.mjs";
 import { describe, expect, it } from "vitest";
-import { checks } from "../checks/app.mjs";
+import { checks, tokensRestyle } from "../checks/app.mjs";
 
 const tokens = JSON.parse(readFileSync(new URL("../tokens.json", import.meta.url), "utf8"));
 const kitCss = readFileSync(fileURLToPath(import.meta.resolve("@datacrew-space/ui-kit/components.css")), "utf8");
@@ -30,10 +30,10 @@ function serve({ css = "" } = {}) {
   };
 }
 
-async function run(server, only) {
+async function run(server, only, list = checks) {
   const screenshots = mkdtempSync(join(tmpdir(), "checks-"));
   try {
-    const results = await runChecks({ server, checks, only, screenshotsDir: screenshots });
+    const results = await runChecks({ server, checks: list, only, screenshotsDir: screenshots });
     expect(results).toHaveLength(1);
     return results[0];
   } finally {
@@ -57,5 +57,26 @@ describe("the browser checks", () => {
     const result = await run(serve(), "tokens-restyle");
     expect(result.ok).toBe(false);
     expect(String(result.error)).toContain("tokens.json gives");
+  });
+
+  describe("with a surface in oklch, which Tailwind 4 users write", () => {
+    const withSurface = (value) => {
+      const set = structuredClone(tokens);
+      set.color.surface.$value = value;
+      return set;
+    };
+    const oklch = withSurface("oklch(0.3 0.05 250)");
+
+    it("pass the token swap when the page shows that colour", { timeout: 60_000 }, async () => {
+      const result = await run(serve({ css: tokensToCss(oklch) }), "tokens-restyle", [tokensRestyle(oklch)]);
+      expect(result.ok, String(result.error)).toBe(true);
+    });
+
+    it("fail the token swap when the page shows a really different oklch colour", { timeout: 60_000 }, async () => {
+      const shown = withSurface("oklch(0.8 0.1 90)");
+      const result = await run(serve({ css: tokensToCss(shown) }), "tokens-restyle", [tokensRestyle(oklch)]);
+      expect(result.ok).toBe(false);
+      expect(String(result.error)).toContain("tokens.json gives");
+    });
   });
 });
