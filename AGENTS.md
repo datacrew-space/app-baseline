@@ -1,7 +1,7 @@
 # AGENTS.md
 
 app-baseline is the shared layer for application repos: scaffolds an app copies, installable design
-tooling, and a small Claude Code plugin. It assumes a general agent-instructions layer is installed
+tooling, and a small Claude Code plugin. It works best with a general agent-instructions layer installed
 alongside it and does not depend on any infrastructure layer.
 
 ## What belongs here, and what does not
@@ -12,8 +12,6 @@ alongside it and does not depend on any infrastructure layer.
   general agent or infrastructure instructions stay in their own layers. Do not copy their content here.
   Existing design skills are used as they are.
 - Name no client, product, person or host in prose, code or fixtures, so the repo stays safe to publish.
-- Design tooling moves in from its current source repository only after the tickets for it have merged
-  there. Until then that repository is the source.
 
 ## Rules for this repo
 

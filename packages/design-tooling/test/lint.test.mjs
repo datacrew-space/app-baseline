@@ -223,8 +223,8 @@ describe("lintProject and the command", () => {
     }
   });
 
-  describe("the reviewer's probes against the reference app's documented command", () => {
-    /** Copy the reference app's src, apply a change, run the documented command. */
+  describe("probes against the sample app's documented command", () => {
+    /** Copy the sample app's src, apply a change, run the documented command. */
     function probe(change) {
       const root = mkdtempSync(join(tmpdir(), "lint-probe-"));
       roots.push(root);

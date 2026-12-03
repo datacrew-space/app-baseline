@@ -252,8 +252,7 @@ test("a wrongly typed custom property is ignored, the computed-style value stand
   assert.equal(evidence.tokens["color.ink"].from, undefined);
 });
 
-// Round trip: a capture of the reference app's own served page (see docs/propose.md for the commands
-// that regenerate it) is proposed from, and every proposed token is compared with templates/tokens.json.
+// Round trip: a recorded capture of the sample app's page (see docs/propose.md) is proposed from, and every proposed token is compared with templates/tokens.json.
 const REFERENCE_CAPTURE = here("./fixtures/propose/reference.capture.json");
 const PX_TOLERANCE = 0.5; // sizes and radii: the tolerance propose itself merges type sizes within
 const NUMBER_TOLERANCE = 0.01; // unitless numbers (line height ratios)

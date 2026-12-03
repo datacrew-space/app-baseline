@@ -2,7 +2,7 @@
  * Styles for the reference-app component library.
  *
  * Every visual value here is a `--ds-*` variable generated from tokens.json. There is no literal
- * colour, font or length in this file (test/tokens-only.test.ts enforces it), with one exception:
+ * colour, font or length in this file (a test enforces it), with one exception:
  * CSS cannot read a variable inside @media, so the narrow breakpoint repeats `size.breakpoint-narrow`
  * as a number, and a test keeps the two equal.
  *
@@ -723,7 +723,7 @@ a.sr-row-main {
   margin-top: var(--ds-space-6);
 }
 
-/* ---- Narrow screens. 720px is size.breakpoint-narrow; test/tokens-only.test.ts keeps them equal. ---- */
+/* ---- Narrow screens. 720px is size.breakpoint-narrow; a test keeps them equal. ---- */
 
 @media (max-width: 720px) {
   .sr-shell {

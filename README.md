@@ -1,9 +1,9 @@
 # app-baseline
 
-The shared layer for application repos. `agent-baseline` holds what every agent needs and
-`infra-baseline` holds the homelab layer; app-baseline holds what every app repo needs.
+The shared layer for application repos: what every app repo needs, and nothing specific to one product,
+client or deployment. A general agent-instructions layer can be installed alongside it, but is optional.
 
-It is laid out like `agent-baseline`:
+Layout:
 
 | Path | Holds |
 |---|---|
@@ -17,11 +17,13 @@ It is laid out like `agent-baseline`:
 
 ## Boundaries
 
-- **comfyui-server** keeps use-case-agnostic image work.
-- **diesel** keeps what is specific to the agency's website building: its design systems, client records and its API.
-- **agent-baseline** keeps what every agent needs. app-baseline may assume it is installed.
-- **infra-baseline** keeps the homelab layer. app-baseline does not depend on it.
-- **app-baseline** holds what any app repo needs, and names no client, product, person or host.
+- **Here:** what any app repo needs: CI callers and their conformance check, scaffolds an app copies,
+  installable design and browser tooling, and skills for building apps this way. It names no client,
+  product, person or host.
+- **Not here:** anything specific to one product, client or deployment (design systems, client records,
+  product APIs) stays in that product's own repository, and so do general agent instructions and
+  infrastructure. A general agent-instructions layer is optional context; app-baseline does not depend on
+  it or on any infrastructure layer.
 
 ## Develop
 

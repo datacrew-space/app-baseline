@@ -32,7 +32,7 @@ export class ImageDecodeError extends Error {
 
 const REQUIRED = ["id", "purpose", "width", "height", "prompt", "seed", "checkpoint", "output"];
 const OPTIONAL = ["negativePrompt", "workflow", "pipeline", "tone"];
-// The values comfyui-server documents for GenerateImageRequest.pipeline ("sd" for SD/SDXL, "flux" for FLUX UNETs).
+// The pipelines the image service accepts ("sd" for SD/SDXL, "flux" for FLUX UNETs).
 export const PIPELINES = ["sd", "flux"];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const isInt = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;

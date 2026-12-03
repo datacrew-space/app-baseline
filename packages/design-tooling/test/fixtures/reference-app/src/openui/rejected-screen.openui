@@ -1,4 +1,4 @@
 $mood = "loud"
 root = Screen("Tonight", [banner, picks, Note("Loose note", "A note cannot sit directly in a screen.")])
 banner = Section("Top picks", StationGrid(["slow-morning", "late-night-jazz"]))
-picks = Section("Songs", Carousel(["thoughtness"]))
+picks = Section("Songs", Carousel(["track-five"]))

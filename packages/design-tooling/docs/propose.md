@@ -145,19 +145,10 @@ Exit 2: bad usage (`UsageError`): no capture or no `--out`, an unknown flag, a `
 
 ## Round trip against the reference app
 
-`test/fixtures/propose/reference.capture.json` is a capture of the reference app's own page, served
-locally and read with `extract.mjs`, unmodified. It was captured from commit `48c1d8b` of this repo
-(the page at that commit; the file holds only the app's own computed styles, no page text and no paths).
-To regenerate it, serve the app whose source is `test/fixtures/reference-app/src` on a free port and open
-it in a Chrome started with `--remote-debugging-port`, at a 1440x900 viewport, with the first station card
-rendered and fonts loaded; then from this package:
-
-```
-node extract.mjs --cdp http://127.0.0.1:<cdp-port> --tab 127.0.0.1:<demo-port> --out test/fixtures/propose/reference.capture.json
-```
-
-Serve it with any local static or dev server and drive Chrome with `playwright-core` and `--remote-debugging-port`.
-Only the local app is opened.
+`test/fixtures/propose/reference.capture.json` is a capture file as `extract.mjs` writes it, kept as a test
+fixture (it holds only computed styles, no page text and no paths). The source under
+`test/fixtures/reference-app/src` is input for the lint and propose tests only; it is source files, not a
+runnable app, and cannot be served.
 
 `test/propose.test.mjs` proposes from it and compares every proposed token with `templates/tokens.json`:
 colours by the command's own OKLab distance within the default threshold (0.02), sizes and radii within
