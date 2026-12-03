@@ -136,7 +136,9 @@ async function execute({ session, named, targets, selected, screenshotsDir, chec
     // A server that is already started belongs to whoever started it: use it, never stop it.
     handles[key] = isStarted(named[key]) ? named[key] : await session.guard(startOwnedServer(named[key], session));
   }
-  const browser = await session.guard(launchChrome({ chromePath, launchArgs }, session));
+  // Chrome's events run in the async context it was launched in. "Not known" sends an error from a page event handler
+  // to the check that is running.
+  const browser = await session.guard(session.attribute(undefined, () => launchChrome({ chromePath, launchArgs }, session)));
 
   const results = [];
   const multiple = targets.length > 1;

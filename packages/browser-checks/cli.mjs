@@ -7,8 +7,11 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { BrowserChecksError, ChecksFileError, RunFailedError } from "./errors.mjs";
 import { isMain } from "./is-main.mjs";
-import { guardProcess } from "./lifecycle.mjs";
+import { endWithin, guardProcess } from "./lifecycle.mjs";
 import { runChecks } from "./runner.mjs";
+
+/** After the results are printed, leftover work (a polling loop, an open server) keeps the process alive no longer than this. */
+const LEFTOVER_MS = 2000;
 
 const USAGE = `Usage: browser-checks <checks-file.mjs> [--only <name>]... [--screenshots <dir>]
 
@@ -25,7 +28,8 @@ function anchorCwd(server, folder) {
 /**
  * Run the command and return its exit code. The process guard is opened before the checks file is imported, so a stray
  * error or process.exit(0) in the file's own code is reported and exits non-zero. `keepGuard` leaves it on after the
- * run, until the process ends, for a timer a check left behind; the bin entry sets it.
+ * run, until the process ends, for a timer a check left behind; the bin entry sets it. It then also ends the process
+ * when leftover work keeps it alive.
  */
 export async function main(argv, { out = console.log, err = console.error, keepGuard = false } = {}) {
   let parsed;
@@ -85,7 +89,8 @@ export async function main(argv, { out = console.log, err = console.error, keepG
   } finally {
     guard.finished = true;
     guard.phase = "the process was winding down after the run";
-    if (!keepGuard) guard.release();
+    if (keepGuard) endWithin(guard, LEFTOVER_MS);
+    else guard.release();
   }
 }
 

@@ -205,8 +205,7 @@ emit({ result, siblingStops, took: Date.now() - t0, counts: counts() });`,
     const pid = child.pid;
     const session = openSession({ teardownTimeoutMs: 300 });
     try {
-      const server = { process: () => child, close: () => new Promise(() => {}) };
-      session.register(chromeResource(server, () => ({ close: () => new Promise(() => {}) })));
+      session.register(chromeResource({ close: () => new Promise(() => {}) }, () => pid));
       assert.equal(alive(pid), true);
       await session.teardown();
       await until(() => !alive(pid), "the stand-in Chrome to be killed by pid");

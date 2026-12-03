@@ -207,6 +207,21 @@ export function guardProcess(phase) {
   return guard;
 }
 
+/**
+ * End the process with the exit code it has by then, when it is still alive after `ms`: something a check or a server
+ * left running must not hang the command. A process with nothing left to do ends by itself, sooner.
+ */
+export function endWithin(guard, ms) {
+  setTimeout(() => {
+    // A signal is stopping everything, with its own limit.
+    if (shuttingDown) return;
+    write(`something the checks file started is still running ${ms} ms after the run; ending the process`);
+    guard.release();
+    killAllSync();
+    process.exit();
+  }, ms).unref();
+}
+
 /** One run's resources, strays and outcome. */
 export class Session {
   /** @type {Set<Resource>} */
