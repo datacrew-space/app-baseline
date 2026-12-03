@@ -24,9 +24,9 @@ alongside it and does not depend on any infrastructure layer.
 - `.pre-commit-config.yaml` starts from `ci-workflows/configs/python-pre-commit.yaml`; `ruff-base.toml` is a
   byte-identical copy of the upstream file. Do not edit it here.
 - Keep line endings LF (`.gitattributes`). Never skip hooks.
-- The review caller stays off until `CLAUDE_REVIEW_ENABLED` is set. Setting repository secrets and variables is
+- The review caller stays off until `CI_CODE_REVIEWER_ENABLED` is set. Setting repository secrets and variables is
   a human step: the owner sets the repository variables `INFISICAL_DOMAIN`, `INFISICAL_PROJECT_SLUG` and
-  `CLAUDE_REVIEW_ENABLED` and the secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, as described in
+  `CI_CODE_REVIEWER_ENABLED` and the secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, as described in
   `docs/onboarding.md` of the `ci-workflows` repository. No workflow holds a literal host or slug.
 
 ## Checks

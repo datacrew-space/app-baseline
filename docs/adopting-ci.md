@@ -9,7 +9,7 @@ match. Both read the pin from the files themselves; nothing here names a host, c
 | File | Calls | Kept when |
 |---|---|---|
 | `.github/workflows/claude-code-review.yml`, job `runner` | the shared runner selector (`select-runner.yml`), only when the review runs | always |
-| `.github/workflows/claude-code-review.yml`, job `review` | the shared review loop, off until `CLAUDE_REVIEW_ENABLED` is `true` | always |
+| `.github/workflows/claude-code-review.yml`, job `review` | the shared review loop, off until `CI_CODE_REVIEWER_ENABLED` is `true` | always |
 | `.github/workflows/ci.yml`, job `runner` | the shared runner selector (`select-runner.yml`) | always |
 | `.github/workflows/ci.yml`, job `python` | the shared Python CI (`python-ci.yml`) | the repo has Python (uv) |
 | `.github/workflows/ci.yml`, job `node` | nothing shared: a local `npm ci`, lint, test, build and browser-check job (Chrome is on the hosted image) | the repo has Node |
@@ -113,7 +113,7 @@ The scaffold and the check do not do these, and a human sets the secrets and var
 - Set the repository secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`.
 - Set the repository variables `INFISICAL_DOMAIN` and `INFISICAL_PROJECT_SLUG`.
 - Only to use self-hosted runners on a private repository: set `CI_RUNS_ON` and `CI_TRUSTED_ACTORS`.
-- Set the repository variable `CLAUDE_REVIEW_ENABLED` to `true`, last, once the secrets exist.
+- Set the repository variable `CI_CODE_REVIEWER_ENABLED` to `true`, last, once the secrets exist.
 
 ## Bumping the pin
 
