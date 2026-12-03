@@ -1,0 +1,5 @@
+root = Screen("A quiet hour", [feature, bright, wind, why], "Made from the library", "One station to settle into, a brighter set for later, and three tracks to finish on.")
+feature = Feature("slow-morning", "Start here")
+bright = Section("For later", StationGrid(["music-box", "bright-side", "window-seat"]), "Brighter")
+wind = Section("To finish", TrackList(["thoughtness", "merfolk-music-box", "free-to-use-8"]))
+why = Section("About this screen", Note("Composed, not designed", "Everything above is a Reference App component chosen by name. The colours, type and spacing come from the tokens."))

@@ -1,0 +1,6 @@
+{
+  "image_id": "0b8f7a3e-2d7c-4a5e-8f55-3c2f1d9e7a10",
+  "url": "https://minio.example.test/renders/ab/cd/REPLACED?X-Amz-Signature=sig",
+  "expires_in": 300,
+  "content_type": "image/png"
+}

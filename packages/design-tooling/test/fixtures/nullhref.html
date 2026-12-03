@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: an unreadable sheet that has no href</title>
+    <style>
+      body { margin: 0; }
+    </style>
+    <script>
+      // An inline sheet has a null href. Make its rules unreadable, as a locked-down sheet would be.
+      Object.defineProperty(document.styleSheets[0], "cssRules", {
+        get() {
+          throw new DOMException("locked", "SecurityError");
+        },
+      });
+    </script>
+  </head>
+  <body></body>
+</html>

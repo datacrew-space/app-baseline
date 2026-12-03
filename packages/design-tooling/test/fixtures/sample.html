@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: private title that must not be captured</title>
+    <style>
+      @import url("data:text/css,:root{--imported:4px}");
+      :root {
+        --brand: #7a5cff;
+        --surface: #fffaf5;
+        --font-brand: "Fixture Sans", sans-serif;
+        --avatar: url(https://cdn.example/SECRET-CSS-URL.jpg);
+        --greeting: "SECRET-CSS-STRING";
+      }
+      @media (min-width: 1px) {
+        :root {
+          --nested: 12px;
+        }
+      }
+      :root {
+        @media (min-width: 1px) {
+          --nested-declaration: 7px;
+        }
+        .not-root {
+          --not-root: 9px;
+        }
+      }
+      body {
+        margin: 0;
+        background: rgb(255, 250, 245);
+        color: rgb(34, 34, 34);
+        font-family: Georgia, serif;
+        font-size: 16px;
+      }
+      header {
+        height: 80px;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      .shell {
+        display: flex;
+      }
+      nav {
+        width: 320px;
+        padding: 16px;
+        box-sizing: border-box;
+      }
+      main {
+        flex: 1;
+        padding: 24px;
+      }
+      h1 {
+        font-family: Verdana, sans-serif;
+        font-size: 40px;
+        font-weight: 300;
+        margin: 0 0 24px;
+      }
+      button {
+        background: rgb(122, 92, 255);
+        color: rgb(255, 255, 255);
+        border: 0;
+        border-radius: 999px;
+        padding: 12px 24px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      }
+      .card {
+        border: 1px solid rgb(230, 220, 210);
+        border-radius: 8px;
+        padding: 24px;
+        margin-bottom: 24px;
+      }
+      .ink {
+        height: 40px;
+        background: rgb(0, 0, 0);
+        border: 2px solid rgb(255, 255, 0);
+      }
+      .clear {
+        height: 40px;
+        background: rgba(12, 34, 56, 0);
+      }
+      button::before {
+        content: "SECRET-PSEUDO";
+      }
+      .hidden {
+        display: none;
+        background: rgb(255, 0, 0);
+      }
+    </style>
+  </head>
+  <body>
+    <header>SECRET-ACCOUNT-NAME</header>
+    <div class="shell">
+      <nav><a href="#a">SECRET-PLAYLIST</a></nav>
+      <main>
+        <h1>A heading long enough to carry weight</h1>
+        <div class="card">Body copy in the default face, repeated so it outweighs the heading. Body copy in the default face, repeated so it outweighs the heading.</div>
+        <div class="card">More body copy.</div>
+        <div class="ink"></div>
+        <div class="clear"></div>
+        <button class="SECRET-CLASS" aria-label="SECRET-ARIA" title="SECRET-TITLE-ATTR" data-user="SECRET-DATA">Play</button>
+        <img alt="SECRET-ALT" width="10" height="10" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+        <a href="/user/SECRET-HREF">x</a>
+        <input type="text" value="SECRET-FORM-VALUE" />
+        <div class="hidden">not shown</div>
+      </main>
+    </div>
+  </body>
+</html>

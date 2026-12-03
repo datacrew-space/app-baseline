@@ -29,13 +29,33 @@ jobs:
       tooling-ref: 2e9a4b38f8898869f069320f338199cbe8bff567
 
   # Add repository-specific jobs here and list them in `needs` below.
+  # The design tooling package's own tests, including the real-browser ones (Chrome is on the runner image), so the job needs Chrome on the runner.
+  design-tooling:
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/design-tooling
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/design-tooling/package-lock.json
+      - run: npm ci
+      - run: npm test
 
   # The single required status check. It lives in the caller, not in the reusable workflow, so the
   # check name stays `ci-ok`. `if: always()` runs it even when a needed job failed, where a skipped
   # gate would count as a pass for branch protection. A job skipped on purpose does not fail it.
   ci-ok:
     name: ci-ok
-    needs: [python]
+    needs: [python, design-tooling]
     if: always()
     # The gate must run wherever the other jobs run, or it never starts and blocks every PR.
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
