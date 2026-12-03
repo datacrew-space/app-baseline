@@ -50,19 +50,43 @@ def test_no_tracked_text_file_names_an_infisical_host():
         assert not host.search(text), f"{name} names an Infisical host"
 
 
-def test_gate_step_fails_when_reached_and_is_reached_only_on_failure_or_cancel():
-    gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
+GATE_CONDITION = "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}"
+
+
+def _gate_step_problems(gate: dict) -> list[str]:
+    """What is wrong with the gate step: its condition, continue-on-error, or the exit code it ends in."""
     (step,) = gate["steps"]
-    for result in ("failure", "cancelled"):
-        assert f"contains(needs.*.result, '{result}')" in step["if"]
-    assert "skipped" not in step["if"]
+    problems = []
+    if " ".join(str(step["if"]).split()) != GATE_CONDITION:
+        problems.append("condition is not exactly the failure-or-cancelled test")
+    if step.get("continue-on-error"):
+        problems.append("continue-on-error")
     reached = subprocess.run(
         ["bash", "-c", step["run"]],
         env={"NEEDS": "{}", "PATH": os.environ["PATH"]},
         capture_output=True,
         text=True,
     )
-    assert reached.returncode == 1
+    if reached.returncode != 1:
+        problems.append(f"exits {reached.returncode} when reached")
+    return problems
+
+
+def test_gate_step_fails_when_reached_and_is_reached_only_on_failure_or_cancel():
+    gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
+    assert _gate_step_problems(gate) == []
+
+
+def test_gate_step_check_rejects_and_exit_0_and_continue_on_error():
+    gate = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]["ci-ok"]
+    (step,) = gate["steps"]
+    cases = {
+        "and": {**step, "if": step["if"].replace("||", "&&")},
+        "exit0": {**step, "run": step["run"].replace("exit 1", "exit 0")},
+        "continue": {**step, "continue-on-error": True},
+    }
+    for name, broken in cases.items():
+        assert _gate_step_problems({"steps": [broken]}), name
 
 
 def test_scaffold_carries_the_same_pin_as_this_repo():
