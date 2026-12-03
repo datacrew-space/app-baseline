@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./prefix": {
+      "types": "./dist/prefix.d.ts",
+      "default": "./dist/prefix.js"
     }
   },
   "files": [
