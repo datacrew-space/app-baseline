@@ -12,7 +12,7 @@ Module: `import { propose, writeProposal } from "./propose.mjs"`. `propose(files
 
 ## Input
 
-Capture files as `extract.mjs` writes them (`schema: "diesel.design-capture/1"`). Several captures are
+Capture files as `extract.mjs` writes them (`schema: "app-baseline.design-capture/1"`). Several captures are
 pooled: weights add up, and the evidence keeps each capture's share. A file of another schema, or one
 missing a key `propose` reads, or holding a value of the wrong type (a `weight` that is a string, a `size` that is a number, a custom property that is not text), raises `CaptureFormatError`.
 
@@ -20,7 +20,7 @@ missing a key `propose` reads, or holding a value of the wrong type (a `weight` 
 
 - `<out>`: a W3C Design Tokens file with exactly the token names of the template
   (default `templates/tokens.json`). Group `$type` and leaf `$description` come from the
-  template. The root carries `$extensions["diesel.propose"]`, which marks the file as written by this command.
+  template. The root carries `$extensions["app-baseline.propose"]`, which marks the file as written by this command.
 - `<out>.evidence.json`: for every filled token, `value`, `rule`, `unit` and `sources`
   (`[{ capture, seen, values }]`: which capture, how often seen in the unit named, which raw values of the
   token's own kind it came from: sizes for a size token, the family for a family token, the weight for a
@@ -134,7 +134,7 @@ Exit status 1 with a named error, and nothing is written (an error with no name 
   directory), or the `.evidence.json` beside it does not, or the file is named `tokens.json`.
   Re-running over a draft `propose` wrote and nobody edited is fine.
 - `DraftEdited`: `--out` is a draft `propose` wrote, and it has been changed since. The draft carries
-  `$extensions["diesel.propose"].digest`, the sha256 of its own JSON (parsed, so whitespace does not
+  `$extensions["app-baseline.propose"].digest`, the sha256 of its own JSON (parsed, so whitespace does not
   count) without that digest. A draft whose digest is missing or no longer matches is edited. Pass
   `--overwrite-edited` (option `overwriteEdited`) to replace it anyway; the evidence file beside it is
   always replaced with its draft.

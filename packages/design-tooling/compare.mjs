@@ -6,6 +6,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
+import { COMPARISON_SCHEMA, isCaptureSchema } from "./schema-ids.mjs";
 import { parseArgs } from "node:util";
 
 export class InvalidCapture extends Error {
@@ -18,8 +19,7 @@ export class OutputUnwritable extends Error {
   name = "OutputUnwritable";
 }
 
-const CAPTURE_SCHEMA = "diesel.design-capture/1";
-const REPORT_SCHEMA = "diesel.capture-comparison/1";
+const REPORT_SCHEMA = COMPARISON_SCHEMA;
 // Landmark boxes are fractions of the viewport, rounded to thousandths by the capture. Edges are
 // compared as whole thousandths, so a step of exactly 0.010 is within tolerance wherever it falls
 // (floating point makes 0.3 - 0.29 and 0.21 - 0.2 land on opposite sides of 0.01).
@@ -43,8 +43,8 @@ const object = (value) => value !== null && typeof value === "object" && !Array.
 
 /** Throw InvalidCapture unless the capture has every key this command reads, in the form it reads it. */
 function check(capture, label) {
-  if (!object(capture) || capture.schema !== CAPTURE_SCHEMA) {
-    throw new InvalidCapture(`${label}: not a ${CAPTURE_SCHEMA} capture (schema is ${JSON.stringify(capture?.schema)}).`);
+  if (!object(capture) || !isCaptureSchema(capture.schema)) {
+    throw new InvalidCapture(`${label}: not a <name>.design-capture/1 capture (schema is ${JSON.stringify(capture?.schema)}).`);
   }
   const list = (path, items, entryOk, form) => {
     if (!Array.isArray(items)) throw new InvalidCapture(`${label}: "${path}" is missing or not a list. Capture it again with the current extract.mjs.`);

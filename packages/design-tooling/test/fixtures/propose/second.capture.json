@@ -1,5 +1,5 @@
 {
-  "schema": "diesel.design-capture/1",
+  "schema": "app-baseline.design-capture/1",
   "capturedAt": "2026-01-02T00:00:00.000Z",
   "page": { "origin": "https://synthetic-two.invalid", "viewport": { "width": 1280, "height": 800 } },
   "coverage": { "elementsVisited": 50, "elementCap": 6000, "capReached": false, "unreadableSheets": 0, "customPropertiesWithheld": 0 },

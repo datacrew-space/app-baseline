@@ -115,7 +115,7 @@ test("CLI: --format json and --out write the report as JSON", () => {
   const out = join(mkdtempSync(join(tmpdir(), "compare-")), "report.json");
   const written = run(fixture("compare-a.json"), fixture("compare-b.json"), "--format", "json", "--out", out);
   assert.equal(written.status, 0, written.stderr);
-  assert.equal(JSON.parse(readFileSync(out, "utf8")).schema, "diesel.capture-comparison/1");
+  assert.equal(JSON.parse(readFileSync(out, "utf8")).schema, "app-baseline.capture-comparison/1");
 });
 
 test("CLI: bad usage and unreadable input exit 2", () => {
@@ -200,4 +200,12 @@ test("landmark box edges are compared in thousandths: a step of 0.010 is never a
   assert.equal(moved(0.2, 0.211), true);
   assert.equal(moved(0.29, 0.301), true);
   assert.equal(moved(0.7, 0.711), true);
+});
+
+test("a capture is accepted under another name prefix, and refused for another kind or version", () => {
+  const a = load("compare-a.json");
+  assert.equal(compareCaptures({ ...a, schema: "old-name.design-capture/1" }, a).identical, true);
+  for (const schema of ["x.other/1", "app-baseline.design-capture/2", undefined]) {
+    assert.throws(() => compareCaptures({ ...a, schema }, a), InvalidCapture, String(schema));
+  }
 });

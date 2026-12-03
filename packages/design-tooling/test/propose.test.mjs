@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { flattenTokens } from "../tokens-to-css.mjs";
 import { propose, writeProposal, CaptureFormatError, OutputNotOwned, DraftEdited, DEFAULT_THRESHOLD, parseColor, toOklab, oklabDistance } from "../propose.mjs";
 
@@ -631,4 +632,92 @@ test("a tie in prefix length with the same value fills the token", () => {
   assert.equal(tokens.color.accent.$value, "#b9788a");
   assert.equal(evidence.tokens["color.accent"].from, "custom-property");
   assert.deepEqual(evidence.customProperties.ambiguous, []);
+});
+
+// ---- schema ids and the marker: files written under another name prefix stay usable
+
+const asSchema = (schema) => ({ ...load(A), schema });
+
+test("a capture is accepted under the current id and under another name prefix, and refused for another kind or version", () => {
+  const dir = scratch();
+  try {
+    const write = (name, capture) => {
+      const file = join(dir, name);
+      writeFileSync(file, JSON.stringify(capture));
+      return file;
+    };
+    const expected = propose([A]).tokens;
+    assert.deepEqual(propose([write("current.json", asSchema("app-baseline.design-capture/1"))]).tokens, expected);
+    assert.deepEqual(propose([write("prefixed.json", asSchema("old-name.design-capture/1"))]).tokens, expected);
+    for (const [name, schema] of [["kind.json", "x.other/1"], ["version.json", "app-baseline.design-capture/2"], ["none.json", undefined]]) {
+      assert.throws(() => propose([write(name, asSchema(schema))]), CaptureFormatError, name);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The digest an older release wrote: sha256 of the draft's JSON without the marker's own digest. */
+const digestWithout = (tokens, key) => {
+  const copy = structuredClone(tokens);
+  delete copy.$extensions[key].digest;
+  return createHash("sha256").update(JSON.stringify(copy)).digest("hex");
+};
+
+/** A draft as propose wrote it, with the marker under `key` instead (same position, digest recomputed). */
+function draftMarkedAs(key) {
+  const { tokens } = propose([A]);
+  const marker = tokens.$extensions["app-baseline.propose"];
+  tokens.$extensions = { [key]: { version: marker.version } };
+  tokens.$extensions[key].digest = digestWithout(tokens, key);
+  return tokens;
+}
+
+test("a draft marked under another name prefix is intact when its digest matches: re-running replaces it with the current marker", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "old.tokens.json");
+    writeFileSync(out, JSON.stringify(draftMarkedAs("old-name.propose"), null, 2));
+    writeFileSync(`${out}.evidence.json`, JSON.stringify({ $extensions: { "old-name.propose": { version: 1 } } }));
+    assert.equal(cli(A, "--out", out).status, 0);
+    const written = load(out);
+    assert.deepEqual(Object.keys(written.$extensions), ["app-baseline.propose"]);
+    assert.deepEqual(written, propose([A]).tokens);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a draft marked under another name prefix and edited is never silently overwritten", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "old.tokens.json");
+    const draft = draftMarkedAs("old-name.propose");
+    draft.color.ink.$value = "#123456";
+    const body = JSON.stringify(draft, null, 2);
+    writeFileSync(out, body);
+    assert.throws(() => writeProposal([A], out), DraftEdited);
+    const run = cli(A, "--out", out);
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /DraftEdited/);
+    assert.equal(readFileSync(out, "utf8"), body, "file untouched");
+    assert.equal(cli(A, "--out", out, "--overwrite-edited").status, 0, "an explicit flag still replaces it");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a file with a look-alike extension is foreign, not a draft", () => {
+  const dir = scratch();
+  try {
+    const out = join(dir, "hand.json");
+    for (const extensions of [{ "x.other": { version: 1 } }, { "x.propose": { version: 2 } }, { "x.propose": "yes" }]) {
+      const body = JSON.stringify({ $extensions: extensions });
+      writeFileSync(out, body);
+      assert.throws(() => writeProposal([A], out), OutputNotOwned);
+      assert.equal(readFileSync(out, "utf8"), body);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

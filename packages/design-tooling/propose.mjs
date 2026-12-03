@@ -3,7 +3,7 @@
 //
 //   node propose.mjs <capture.json...> --out <draft.tokens.json> [--threshold 0.02] [--template tokens.json] [--space-base 4]
 //
-// Captures are the files `extract.mjs` writes (schema diesel.design-capture/1). The draft has exactly the
+// Captures are the files `extract.mjs` writes (schema app-baseline.design-capture/1). The draft has exactly the
 // token names of the template (default: templates/tokens.json). A name the captures give no evidence for
 // is left with a null $value and listed under `unfilled` in the evidence file; no value is invented.
 // A person reads the draft and approves it. This command never writes a file called tokens.json, and it
@@ -14,6 +14,7 @@ import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "n
 import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.mjs";
+import { CAPTURE_SCHEMA, PROPOSE_EVIDENCE_SCHEMA, PROPOSE_MARKER, findProposeMarkerKey, isCaptureSchema } from "./schema-ids.mjs";
 import { parseArgs } from "node:util";
 
 export class CaptureFormatError extends Error {
@@ -29,14 +30,14 @@ export class UsageError extends Error {
   name = "UsageError";
 }
 
-export const CAPTURE_SCHEMA = "diesel.design-capture/1";
+export { CAPTURE_SCHEMA };
 /** OKLab Euclidean distance under which two colours are one colour. ~0.02 is a just-noticeable difference. */
 export const DEFAULT_THRESHOLD = 0.02;
 /** One step of the spacing scale. A token named `space.N` proposes `N * base`. */
 export const DEFAULT_SPACE_BASE = 4;
 export const DEFAULT_TEMPLATE = fileURLToPath(new URL("./templates/tokens.json", import.meta.url));
 
-const MARKER = "diesel.propose";
+const MARKER = PROPOSE_MARKER;
 const SPACE_TOLERANCE_PX = 1; // a spacing value farther than this from every step is reported, not forced
 const SIZE_TOLERANCE_PX = 0.5; // type sizes closer than this are one size
 const RADIUS_TOLERANCE_PX = 1;
@@ -78,8 +79,8 @@ function readCapture(file, path) {
     if (error instanceof SyntaxError) throw new CaptureFormatError(`${path}: not JSON (${error.message}).`);
     throw error;
   }
-  if (json?.schema !== CAPTURE_SCHEMA) {
-    throw new CaptureFormatError(`${path}: schema is ${JSON.stringify(json?.schema)}, expected "${CAPTURE_SCHEMA}".`);
+  if (!isCaptureSchema(json?.schema)) {
+    throw new CaptureFormatError(`${path}: schema is ${JSON.stringify(json?.schema)}, expected "<name>.design-capture/1".`);
   }
   const colors = need(json, "colors", path);
   const typography = need(json, "typography", path);
@@ -648,7 +649,7 @@ export function propose(captureFiles, { threshold = DEFAULT_THRESHOLD, template 
 
   const evidence = {
     $extensions: { [MARKER]: { version: 1 } },
-    schema: "diesel.propose-evidence/1",
+    schema: PROPOSE_EVIDENCE_SCHEMA,
     options: { threshold, spaceBase, template: template === DEFAULT_TEMPLATE ? "templates/tokens.json" : displayPath(template, pathBase) },
     captures: order,
     tokens: evidenceTokens,
@@ -671,9 +672,9 @@ const ruleNames = new Set([
 // ---------------------------------------------------------------- writing
 
 /** sha256 of the draft's JSON with its own digest left out. Any change to a name, value or description changes it; whitespace does not. */
-function digestOf(tokens) {
+function digestOf(tokens, key = MARKER) {
   const copy = structuredClone(tokens);
-  delete copy.$extensions?.[MARKER]?.digest;
+  delete copy.$extensions?.[key]?.digest;
   return createHash("sha256").update(JSON.stringify(copy)).digest("hex");
 }
 
@@ -686,9 +687,11 @@ function ownership(file) {
     if (error instanceof SyntaxError) return "foreign";
     throw error;
   }
-  const marker = json?.$extensions?.[MARKER];
-  if (!marker) return "foreign";
-  return marker.digest === digestOf(json) ? "intact" : "edited";
+  // A draft an earlier release wrote carries the marker under another name prefix. Its digest was taken with
+  // that key in place, so verify it under the key found, and treat a mismatch as edited, never as foreign.
+  const key = findProposeMarkerKey(json?.$extensions);
+  if (key === undefined) return "foreign";
+  return json.$extensions[key].digest === digestOf(json, key) ? "intact" : "edited";
 }
 
 function assertWritable(file, what, { checkEdits = false, overwriteEdited = false } = {}) {
