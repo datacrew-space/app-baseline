@@ -196,14 +196,27 @@ The file can never allow: turning the dispatcher or ready-when-green on by defau
 `vars.<NAME> == 'true'`), a `uses:` that calls another workflow, a `tooling-ref` that differs from the `uses:` pin (use
 `pin`, which moves both), a ref that is not a 40-character commit, or `allowed-bots` with a wildcard.
 
-### The library variant
+### The library profile
 
-`instantiate_scaffold.py DEST --python --library` replaces `ready-when-green.yml` with the file of
-`scaffold/library/`: `workflow_run` plus `workflow_dispatch`, no `pull_request_target`, GitHub-hosted runners
-only. A label added after CI has finished waits for the next CI run, or the workflow is started by hand. The check
-compares a `ready-when-green.yml` that has no `pull_request_target` with that file, so a library needs no entry for it.
-Its `claude-code-review.yml` is the app one; a library that has no runner selector for the review (hosted only)
-states that in the deviations file (`jobs.runner` absent, and the `needs` and `runs-on` it differs by).
+A library (public-bound, takes fork pull requests, or bans `pull_request_target`) says so, and the check never infers
+it: `instantiate_scaffold.py DEST --python --library` replaces `ci.yml`, `claude-code-review.yml` and
+`ready-when-green.yml` with the files of `scaffold/library/` (no runner selector, no `pull_request_target`,
+GitHub-hosted runners only) and writes `.github/ci-app-deviations.yml` with `profile: library` and no deviations. In
+the file, the list of entries then sits under `deviations:`:
+
+```yaml
+profile: library
+deviations: []
+```
+
+A repo with that profile is compared with the library files and conforms with no entry. It is drift when a library has
+a `pull_request_target` trigger in any workflow, a job calling `select-runner.yml`, a job whose runner is not a
+GitHub-hosted `ubuntu-*` label, or `CI_RUNS_ON` or a `self-hosted` label anywhere; no entry can allow these. Its `ci-ok`
+gate fails on `failure` or `cancelled` over `needs.*.result` (there is no selector result to test). A repo without
+the profile is an app, however its callers look: an app that drops `pull_request_target` from `ready-when-green.yml`
+is drift. The ready-when-green of a library has no `pull_request_target`, so a label added after CI has finished waits
+for the next CI run, or the workflow is started by hand. Per-repo inputs such as `python-version` of the dispatcher
+are never drift.
 
 ## Bumping the pin
 

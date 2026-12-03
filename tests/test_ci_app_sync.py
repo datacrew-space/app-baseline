@@ -19,6 +19,9 @@ OTHER = "1" * 40
 DEVIATIONS = ".github/ci-app-deviations.yml"
 
 
+VARIANTS = [(True, False), (False, True), (True, True)]
+
+
 @pytest.fixture
 def instance(tmp_path) -> Path:
     dest = tmp_path / "app"
@@ -26,10 +29,11 @@ def instance(tmp_path) -> Path:
     return dest
 
 
-@pytest.fixture
-def library(tmp_path) -> Path:
+@pytest.fixture(params=VARIANTS, ids=["python", "node", "python+node"])
+def library(request, tmp_path) -> Path:
+    python, node = request.param
     dest = tmp_path / "lib"
-    instantiate_scaffold.instantiate(dest, python=True, node=False, vendor=dict, library=True)
+    instantiate_scaffold.instantiate(dest, python=python, node=node, vendor=dict, library=True)
     return dest
 
 
@@ -270,7 +274,9 @@ def test_a_value_that_is_not_a_string_is_drift(instance):
 
 
 def test_a_deviations_file_that_is_not_a_list_is_drift(instance):
-    (instance / DEVIATIONS).write_text("pin: x\n", encoding="utf-8")
+    (instance / DEVIATIONS).write_text("workflow: x\n", encoding="utf-8")
+    assert "may have only the keys" in _texts(instance)
+    (instance / DEVIATIONS).write_text("deviations: x\n", encoding="utf-8")
     assert "must be a list" in _texts(instance)
 
 
@@ -336,20 +342,39 @@ def test_library_instance_has_no_pull_request_target_and_hosted_runners_only(lib
     assert "CI_RUNS_ON" not in text and "self-hosted" not in text
 
 
-def test_library_instance_conforms_without_a_deviations_entry(library):
-    assert not (library / DEVIATIONS).exists()
+def test_library_instance_conforms_with_no_deviation_entry(library):
+    config = yaml.safe_load((library / DEVIATIONS).read_text(encoding="utf-8"))
+    assert config == {"profile": "library", "deviations": []}
     assert check(library, require_apps=True) == []
 
 
-def test_library_flag_changes_only_the_ready_caller(tmp_path, instance):
+def test_library_instance_is_hosted_only_with_no_selector(library):
+    for name in ("ci.yml", REVIEW, READY, DISPATCH):
+        text = _path(library, name).read_text(encoding="utf-8")
+        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        assert "select-runner" not in code and "needs.runner" not in code and "CI_RUNS_ON" not in code, name
+        assert "pull_request_target" not in code, name
+    review = yaml.safe_load(_path(library, REVIEW).read_text(encoding="utf-8"))
+    assert set(review["jobs"]) == {"review-off-notice", "review"}
+    assert review["jobs"]["review"]["with"]["runs-on"] == '"ubuntu-latest"'
+    assert "!= 'false'" in review["jobs"]["review"]["if"]
+    assert review["jobs"]["review"]["with"]["allowed-bots"] == "ci-implementer,ci-review-orchestrator"
+
+
+def test_an_app_instance_has_no_profile_file(instance):
+    assert not (instance / DEVIATIONS).exists()
+
+
+def test_library_flag_replaces_ci_review_and_ready_and_adds_the_profile(tmp_path, instance):
     other = tmp_path / "lib2"
     instantiate_scaffold.instantiate(other, python=True, node=False, vendor=dict, library=True)
-    changed = [
+    changed = sorted(
         p.relative_to(instance).as_posix()
         for p in instance.rglob("*")
         if p.is_file() and p.read_bytes() != (other / p.relative_to(instance)).read_bytes()
-    ]
-    assert changed == [f".github/workflows/{READY}"]
+    )
+    assert changed == [f".github/workflows/{name}" for name in ("ci.yml", REVIEW, READY)]
+    assert (other / DEVIATIONS).is_file()
 
 
 def test_the_cli_takes_library(tmp_path, capsys):
@@ -371,14 +396,93 @@ def test_a_library_file_that_replaces_nothing_raises(tmp_path):
         )
 
 
-def test_dropping_pull_request_target_means_the_library_variant_and_its_gate(instance):
+def test_an_app_repo_that_drops_pull_request_target_is_drift(instance):
     _edit(instance, READY, "  pull_request_target:\n    types: [labeled, ready_for_review]\n", "  workflow_dispatch:\n")
-    assert {d.field for d in check(instance, require_apps=True)} == {"jobs.sweep.if"}  # the old `if` names the event
+    drift = check(instance, require_apps=True)
+    assert any("no `pull_request_target` trigger" in d.difference for d in drift)
+    assert (READY, "on.pull_request_target") in _fields(instance)
 
 
-def test_a_ready_caller_with_neither_pull_request_target_nor_dispatch_is_drift(instance):
-    _edit(instance, READY, "  pull_request_target:\n    types: [labeled, ready_for_review]\n", "")
-    assert any("no `pull_request_target` trigger" in d.difference for d in check(instance, require_apps=True))
+def test_a_library_instance_that_loses_its_profile_is_checked_as_an_app(library):
+    (library / DEVIATIONS).unlink()
+    assert any("no `pull_request_target` trigger" in d.difference for d in check(library, require_apps=True))
+    assert (REVIEW, "jobs.runner") in _fields(library)
+
+
+def test_a_library_with_pull_request_target_is_drift(library):
+    _edit(library, READY, "  workflow_dispatch:", "  workflow_dispatch:\n  pull_request_target:\n    types: [labeled]")
+    assert "library profile has no `pull_request_target`" in _texts(library)
+
+
+def test_a_library_with_pull_request_target_is_drift_even_with_an_entry(library):
+    _edit(library, READY, "  workflow_dispatch:", "  workflow_dispatch:\n  pull_request_target:\n    types: [labeled]")
+    config = yaml.safe_load((library / DEVIATIONS).read_text(encoding="utf-8"))
+    config["deviations"].append(_entry(READY, "on.pull_request_target", '{"types": ["labeled"]}'))
+    (library / DEVIATIONS).write_text(yaml.safe_dump(config), encoding="utf-8")
+    assert "library profile has no `pull_request_target`" in _texts(library)
+
+
+@pytest.mark.parametrize("name", ["ci.yml", REVIEW])
+def test_a_library_with_the_runner_selector_is_drift(library, name):
+    path = _path(library, name)
+    text = path.read_text(encoding="utf-8")
+    selector = (
+        "  runner:\n    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@" + OTHER + "\n"
+        "    with:\n      tooling-ref: " + OTHER + "\n"
+    )
+    path.write_text(text.replace("jobs:\n", "jobs:\n" + selector, 1), encoding="utf-8", newline="\n")
+    assert "library profile is hosted-only" in _texts(library)
+
+
+@pytest.mark.parametrize(("name", "pattern"), [("ci.yml", r"runs-on: .*"), (REVIEW, r"runs-on: '\"ubuntu-latest\"'")])
+def test_a_library_job_on_a_self_hosted_label_is_drift(library, name, pattern):
+    path = _path(library, name)
+    text = path.read_text(encoding="utf-8")  # in ci.yml the first runs-on is a code job, ci-ok is last
+    path.write_text(re.sub(pattern, "runs-on: ${{ vars.CI_RUNS_ON }}", text, count=1), encoding="utf-8", newline="\n")
+    assert "library profile" in _texts(library)
+
+
+def test_a_library_gate_that_ignores_cancelled_is_drift(library):
+    _edit(library, "ci.yml", " || contains(needs.*.result, 'cancelled')", "")
+    assert any("cancelled" in d.difference for d in check(library))
+
+
+def test_a_library_gate_with_the_selector_condition_is_drift(library):
+    _edit(library, "ci.yml", "if: ${{ contains(", "if: ${{ needs.runner.result != 'success' || contains(")
+    assert any("exact condition" in d.difference for d in check(library))
+
+
+def test_an_unknown_profile_is_drift(instance):
+    (instance / DEVIATIONS).write_text("profile: public\ndeviations: []\n", encoding="utf-8")
+    assert "unknown profile `public`" in _texts(instance)
+
+
+def test_an_app_repo_stays_strict_where_a_library_is_not(instance):
+    """The library shape is not accepted from an app repo: no selector, hosted jobs, a missing review runner."""
+    jobs = yaml.safe_load(_path(instance, REVIEW).read_text(encoding="utf-8"))["jobs"]
+    assert "runner" in jobs
+    _edit(instance, "ci.yml", "    needs: runner\n    uses:", "    uses:")
+    assert any("uses the selector output but does not need" in d.difference for d in check(instance))
+
+
+def test_python_version_on_the_dispatcher_needs_no_entry(instance):
+    _edit(
+        instance,
+        DISPATCH,
+        "      secret-source: infisical",
+        "      secret-source: infisical\n      python-version: '3.13'",
+    )
+    assert check(instance, require_apps=True) == []
+
+
+def test_other_unknown_inputs_stay_drift(instance):
+    _edit(
+        instance,
+        DISPATCH,
+        "      secret-source: infisical",
+        "      secret-source: infisical\n      python-versions: '3.13'",
+    )
+    assert (DISPATCH, "jobs.dispatch.with.python-versions") in _fields(instance)
 
 
 def test_a_library_ready_caller_with_an_extra_trigger_is_drift(library):

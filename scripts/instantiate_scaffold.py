@@ -5,8 +5,10 @@ of their own; any other comment that starts with `# scaffold` raises. A block is
 chosen; the marker lines are always dropped.
 The variants are `python` and `node`; at least one must be chosen.
 
-With `library=True` (`--library`) the `ready-when-green.yml` of `scaffold/library/` replaces the app one: no
-`pull_request_target`, GitHub-hosted runners only, for a repository that takes fork pull requests.
+With `library=True` (`--library`) the files of `scaffold/library/` replace the app ones (`ci.yml`,
+`claude-code-review.yml`, `ready-when-green.yml`): no runner selector, no `pull_request_target`, GitHub-hosted
+runners only, for a repository that takes fork pull requests. It also writes `.github/ci-app-deviations.yml` with
+`profile: library`, so the profile is stated and never inferred.
 
 The node variant is an npm-workspaces app. Its files sit at the top level names in `NODE_ONLY`; a python-only
 instance has none of them. Nothing is published, so the node variant also packs `ui-kit`, `browser-checks` and
@@ -31,6 +33,14 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 SCAFFOLD_DIR = ROOT / "scaffold" / "app"
 LIBRARY_DIR = ROOT / "scaffold" / "library"
+LIBRARY_PROFILE_FILE = ".github/ci-app-deviations.yml"
+LIBRARY_PROFILE = (
+    "# State of this repository's CI callers against scaffold/app/ of app-baseline: the library profile (hosted\n"
+    "# runners only, no pull_request_target). Each deviation is {workflow, field, value, reason}.\n"
+    "# See docs/adopting-ci.md.\n"
+    "profile: library\n"
+    "deviations: []\n"
+)
 PACKAGES_DIR = ROOT / "packages"
 VENDORED = ("ui-kit", "browser-checks", "design-tooling")
 NODE_ONLY = (
@@ -250,6 +260,8 @@ def instantiate(
     if dest.exists() and any(dest.iterdir()):
         raise DestinationNotEmptyError(f"{dest} is not empty")
     vendored = vendor() if "node" in chosen else {}
+    if library:
+        vendored = {**vendored, LIBRARY_PROFILE_FILE: LIBRARY_PROFILE.encode()}
     # Write beside `dest`, then move the result in, so a failed write leaves nothing behind and the retry is not refused.
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)

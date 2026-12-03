@@ -45,7 +45,8 @@ list means the callers conform. What it requires, compared with the scaffold:
   and `needs`, the triggers, the `with` inputs (names; the values of `secret-source` and `ci-check`) and the secret
   names. Values meant to vary per repo (runner, commands, Infisical values, `tooling-ref`, `allowed-bots`) are not
   compared beyond the rules above. `ready-when-green.yml` without `pull_request_target` is compared with the
-  library variant, `scaffold/library/`. A repo states an allowed difference in `.github/ci-app-deviations.yml`
+  library files, `scaffold/library/`, when the repo states `profile: library` in its deviations file (never inferred).
+  A repo states an allowed difference in `.github/ci-app-deviations.yml`
   (see `docs/adopting-ci.md`); an entry without a reason, with an unknown field, or that matches no difference is
   drift, and some differences can never be allowed (see `_never_allowed`).
 
@@ -150,12 +151,17 @@ OPTIONAL_INPUTS = frozenset(
         "agent-prompt",
         "owner-handle",
         "dispatch-limit",
+        "python-version",
     }
 )
 # Inputs that must be present but whose value is the repo's own (pin and runner have their own rules).
 VALUE_FREE_INPUTS = frozenset({"tooling-ref", "runs-on", "infisical-domain", "infisical-project-slug", "allowed-bots"})
 FIELD = re.compile(r"pin|on\.[\w-]+|jobs\.[\w-]+(?:\.(?:if|needs)|\.with\.[\w-]+|\.secrets\.\w+)?")
 DEVIATION_KEYS = frozenset({"workflow", "field", "value", "reason"})
+PROFILES = ("app", "library")  # `library`: hosted runners only, no pull_request_target, no runner selector
+PROFILE_KEYS = frozenset({"profile", "deviations"})
+LIBRARY_GATE_CONDITION = "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+LIBRARY_GATE_CONDITIONS = (LIBRARY_GATE_CONDITION, "${{ " + LIBRARY_GATE_CONDITION + " }}")
 REVIEW_GATE = re.compile(r"\bvars\.CI_CODE_REVIEWER_ENABLED\s*(?:!=\s*'false'|==\s*'true')")
 NOTICE_JOB = "review-off-notice"
 NOTICE_FILE = "claude-code-review.yml"
@@ -211,7 +217,7 @@ def _jobs(workflow: dict) -> dict[str, dict]:
     return {name: job for name, job in jobs.items() if isinstance(job, dict)}
 
 
-def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
+def _check_gate(display: str, jobs: dict[str, dict], library: bool = False) -> list[Drift]:
     gate = jobs.get(GATE_JOB)
     if gate is None:
         return [Drift(display, f"no `{GATE_JOB}` job")]
@@ -221,12 +227,13 @@ def _check_gate(display: str, jobs: dict[str, dict]) -> list[Drift]:
     if not ALWAYS.fullmatch(str(gate.get("if", "")).strip()):
         drift.append(Drift(display, f"`{GATE_JOB}` does not run exactly `if: always()`"))
     steps = [step for step in gate.get("steps") or [] if isinstance(step, dict)]
-    failing = [step for step in steps if " ".join(str(step.get("if", "")).split()) in GATE_CONDITIONS]
+    conditions = LIBRARY_GATE_CONDITIONS if library else GATE_CONDITIONS
+    failing = [step for step in steps if " ".join(str(step.get("if", "")).split()) in conditions]
     if not failing:
         drift.append(
             Drift(
                 display,
-                f"`{GATE_JOB}` has no step with the exact condition `{GATE_CONDITION}`"
+                f"`{GATE_JOB}` has no step with the exact condition `{conditions[0]}`"
                 " (failing on `failure` and `cancelled` over `needs.*.result`)",
             )
         )
@@ -314,6 +321,25 @@ def _check_runners(
             drift.append(Drift(display, f"job `{name}` does not take its runner from the selector: use {wanted}"))
         elif value == allowed[0] and SELECTOR_JOB not in _needs(job):
             drift.append(Drift(display, f"job `{name}` uses the selector output but does not need `{SELECTOR_JOB}`"))
+    return drift
+
+
+def _check_hosted_only(
+    display: str, jobs: dict[str, dict], is_gate_file: bool, is_notice_file: bool = False
+) -> list[Drift]:
+    """Library profile: no selector, and every job that runs code is on a GitHub-hosted `ubuntu-*` label."""
+    drift: list[Drift] = []
+    for name, job in jobs.items():
+        if _target(job) == SELECTOR_TARGET:
+            drift.append(Drift(display, f"job `{name}` calls {SELECTOR_TARGET}: the library profile is hosted-only"))
+            continue
+        if (name == GATE_JOB and is_gate_file) or (name == NOTICE_JOB and is_notice_file):
+            continue
+        runs, value, _ = _runner_source(job, _target(job))
+        if runs and not (value is not None and (HOSTED_PINNED.fullmatch(value) or HOSTED_PINNED_JSON.fullmatch(value))):
+            drift.append(
+                Drift(display, f"job `{name}` is not on a GitHub-hosted label (library profile), but `{value}`")
+            )
     return drift
 
 
@@ -430,7 +456,7 @@ def _ci_workflow_name(repo: Path) -> str | None:
 
 
 def _check_app_caller(
-    display: str, file: str, workflow: dict, jobs: dict[str, dict], ci_name: str | None
+    display: str, file: str, workflow: dict, jobs: dict[str, dict], ci_name: str | None, library: bool = False
 ) -> list[Drift]:
     """A dispatcher or ready-when-green caller: off by default, the permissions and secrets the shared jobs need."""
     drift: list[Drift] = []
@@ -494,13 +520,8 @@ def _check_app_caller(
         listed = runs.get("workflows") if isinstance(runs, dict) else None
         if ci_name is not None and (not isinstance(listed, list) or ci_name not in listed):
             drift.append(Drift(display, f"`workflow_run` does not list the CI workflow `{ci_name}`"))
-        triggers = _triggers(workflow)
-        if not isinstance(triggers.get("pull_request_target"), dict) and "workflow_dispatch" not in triggers:
-            drift.append(
-                Drift(
-                    display, "no `pull_request_target` trigger (label and ready_for_review) and no `workflow_dispatch`"
-                )
-            )
+        if not isinstance(_triggers(workflow).get("pull_request_target"), dict) and not library:
+            drift.append(Drift(display, "no `pull_request_target` trigger (label and ready_for_review)"))
     if any(isinstance(step, dict) and "uses" in step for job in jobs.values() for step in job.get("steps") or []):
         drift.append(
             Drift(
@@ -721,11 +742,11 @@ def _compare_workflow(file: str, repo_workflow: dict, scaffold_workflow: dict) -
     return found
 
 
-def _scaffold_caller(scaffold_dir: Path, name: str, repo_workflow: dict) -> Path | None:
-    """The scaffold file to compare with: ready-when-green without `pull_request_target` is the library variant."""
-    app = scaffold_dir / WORKFLOWS / name
+def _scaffold_file(scaffold_dir: Path, name: str, profile: str) -> Path | None:
+    """The scaffold file a repo of `profile` is compared with: the library profile's own where there is one."""
     library = scaffold_dir.parent / LIBRARY_SCAFFOLD / WORKFLOWS / name
-    if name == READY_FILE and "pull_request_target" not in _event_configs(repo_workflow) and library.is_file():
+    app = scaffold_dir / WORKFLOWS / name
+    if profile == "library" and library.is_file():
         return library
     return app if app.is_file() else None
 
@@ -752,13 +773,31 @@ def _never_allowed(workflow: str, field: str, value: str) -> str | None:
     return None
 
 
-def _read_deviations(repo: Path) -> tuple[list[Deviation], list[Drift]]:
-    """The valid entries of the deviations file, and a drift for each bad one."""
+def _read_config(repo: Path) -> tuple[str, list[Deviation], list[Drift]]:
+    """The profile and the valid entries of the deviations file, and a drift for each bad part.
+
+    The file is a list of entries (profile `app`), or a mapping `{profile: app|library, deviations: [...]}`.
+    """
     path = repo / DEVIATIONS
     if not path.is_file():
-        return [], []
+        return "app", [], []
     display = DEVIATIONS.as_posix()
-    entries = _load_list(path, display)
+    data = _load_list(path, display)
+    drift: list[Drift] = []
+    profile = "app"
+    if isinstance(data, dict):
+        if not set(data) <= PROFILE_KEYS:
+            drift.append(Drift(display, "a mapping may have only the keys `profile` and `deviations`"))
+        profile = data.get("profile", "app")
+        if profile not in PROFILES:
+            drift.append(Drift(display, f"unknown profile `{profile}`; one of {', '.join(PROFILES)}"))
+            profile = "app"
+        data = data.get("deviations") or []
+    valid, bad = _read_entries(data, display)
+    return profile, valid, drift + bad
+
+
+def _read_entries(entries: object, display: str) -> tuple[list[Deviation], list[Drift]]:
     valid: list[Deviation] = []
     drift: list[Drift] = []
     if not isinstance(entries, list):
@@ -791,9 +830,10 @@ def _load_list(path: Path, display: str) -> object:
         raise WorkflowParseError(f"{display} cannot be parsed: {error}") from error
 
 
-def _compare_callers(repo: Path, scaffold_dir: Path) -> list[Drift]:
+def _compare_callers(
+    repo: Path, scaffold_dir: Path, profile: str, deviations: list[Deviation], drift: list[Drift]
+) -> list[Drift]:
     """Compare the three CI app callers with the scaffold, then apply the deviations file."""
-    deviations, drift = _read_deviations(repo)
     used: set[Deviation] = set()
     for name in COMPARED_FILES:
         path = repo / WORKFLOWS / name
@@ -801,7 +841,7 @@ def _compare_callers(repo: Path, scaffold_dir: Path) -> list[Drift]:
             continue
         display = (WORKFLOWS / name).as_posix()
         repo_workflow = _load(path, display)
-        scaffold_file = _scaffold_caller(scaffold_dir, name, repo_workflow)
+        scaffold_file = _scaffold_file(scaffold_dir, name, profile)
         if scaffold_file is None:
             continue
         for difference in _compare_workflow(name, repo_workflow, _load(scaffold_file, scaffold_file.name)):
@@ -848,6 +888,8 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
     repo = Path(repo_path)
     if not repo.is_dir():
         raise NotACheckoutError(f"{repo} is not a directory")
+    profile, deviations, config_drift = _read_config(repo)
+    library = profile == "library"
     drift: list[Drift] = []
     for scaffold_file in sorted((scaffold_dir / WORKFLOWS).glob("*.y*ml")):
         if scaffold_file.name in APP_CALLERS and not require_apps:
@@ -869,10 +911,14 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
         required = REQUIRED_CALLS.get(path.name)
         if required is not None and required not in called:
             drift.append(Drift(display, f"no job calls {required} of ci-workflows"))
-        if path.name in SELECTOR_FILES:
+        if library and "pull_request_target" in _event_configs(workflow):
+            drift.append(Drift(display, "the library profile has no `pull_request_target` trigger"))
+        if path.name in SELECTOR_FILES and not library:
             drift += _check_selector(display, jobs)
         if path.name in APP_CALLERS:
-            drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo))
+            drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo), library)
+        elif library:
+            drift += _check_hosted_only(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
         else:
             drift += _check_runners(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
         drift += _check_no_direct_runner(display, workflow)
@@ -880,9 +926,14 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
             drift += _check_notice(display, jobs)
             drift += _check_review_gate(display, jobs)
         if path.name == GATE_FILE:
-            drift += _check_gate(display, jobs)
+            drift += _check_gate(display, jobs, library)
     present = [file for file in APP_CALLERS if (repo / WORKFLOWS / file).is_file()]
-    return drift + _check_allowed_bots(repo, present) + _check_pins(pins) + _compare_callers(repo, scaffold_dir)
+    return (
+        drift
+        + _check_allowed_bots(repo, present)
+        + _check_pins(pins)
+        + _compare_callers(repo, scaffold_dir, profile, deviations, config_drift)
+    )
 
 
 def _report(repo: Path, drift: list[Drift], missing: list[str], error: str | None) -> dict:
