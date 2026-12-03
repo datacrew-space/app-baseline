@@ -27,7 +27,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SCAFFOLD_DIR = ROOT / "scaffold" / "app"
 PACKAGES_DIR = ROOT / "packages"
 VENDORED = ("ui-kit", "browser-checks", "design-tooling")
-NODE_ONLY = ("package.json", "package-lock.json", "tokens.json", "web", "packages", "scripts", "checks", "test")
+NODE_ONLY = (
+    "package.json",
+    "package-lock.json",
+    "eslint.config.mjs",
+    "tokens.json",
+    "web",
+    "packages",
+    "scripts",
+    "checks",
+    "test",
+)
 SKIPPED_FOLDERS = frozenset({".git", "node_modules", ".next", "dist"})
 NPM_TIMEOUT_SECONDS = 600
 MARKER = re.compile(r"^\s*#\s*scaffold:(begin|end):(\w+)\s*$")

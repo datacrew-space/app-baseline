@@ -19,7 +19,17 @@ from instantiate_scaffold import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-NODE_FILES = ("package.json", "package-lock.json", "tokens.json", "web", "packages", "scripts", "checks", "test")
+NODE_FILES = (
+    "package.json",
+    "package-lock.json",
+    "eslint.config.mjs",
+    "tokens.json",
+    "web",
+    "packages",
+    "scripts",
+    "checks",
+    "test",
+)
 
 
 def no_vendor() -> dict[str, bytes]:
