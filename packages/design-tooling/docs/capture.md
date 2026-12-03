@@ -1,6 +1,6 @@
 # capture (`extract.mjs`)
 
-Reads a design capture from an open browser tab or a local HTML file and writes JSON (`schema: "diesel.design-capture/1"`).
+Reads a design capture from an open browser tab or a local HTML file and writes JSON (`schema: "app-baseline.design-capture/1"`).
 
 ```
 node extract.mjs --cdp http://localhost:19224 [--tab <url-substring>] [--viewports 390,768,1280] [--no-states] [--out capture.json]

@@ -59,7 +59,7 @@ test("forcing states leaves the page as it was", async () => {
 
 test("existing sections keep their shape; new data is under new keys", async () => {
   const capture = await captureFromFixture(fixture("states.html"));
-  assert.equal(capture.schema, "diesel.design-capture/1");
+  assert.equal(capture.schema, "app-baseline.design-capture/1");
   for (const key of ["capturedAt", "page", "coverage", "colors", "typography", "spacing", "radius", "shadow", "customProperties", "components", "landmarks"]) {
     assert.ok(key in capture, `${key} is still there`);
   }
@@ -78,7 +78,7 @@ test("--viewports yields one section per width, with landmark geometry per width
   assert.equal(navWidth(capture.viewports[2]), 0.25, "320px of 1280");
   for (const section of capture.viewports) {
     assert.equal(section.capture.page.viewport.width, section.width, "each section was measured at its own width");
-    assert.equal(section.capture.schema, "diesel.design-capture/1");
+    assert.equal(section.capture.schema, "app-baseline.design-capture/1");
   }
   assert.equal(capture.page.viewport.width, 1280, "the top-level capture is the default viewport, as before");
 });

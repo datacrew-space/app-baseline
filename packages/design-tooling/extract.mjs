@@ -33,7 +33,7 @@ const COLLECT_OPTIONS = { maxElements: 6000, sampleLimit: 6, groups: COMPONENT_G
 // Most widths one run may ask for; every width repeats the whole capture, states included.
 export const MAX_VIEWPORTS = 8;
 
-const OBJECT_GROUP = "diesel-capture";
+const OBJECT_GROUP = "design-capture";
 // Longest we wait for a state's transition to settle before reading it.
 const SETTLE_LIMIT_MS = 2000;
 
