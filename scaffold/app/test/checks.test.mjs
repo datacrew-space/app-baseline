@@ -9,7 +9,7 @@ import { renderToString } from "react-dom/server";
 import { StarterPage } from "@app/pages";
 import { runChecks } from "@datacrew-space/browser-checks";
 import { tokensToCss } from "@datacrew-space/design-tooling/tokens-to-css.mjs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { checks, tokensRestyle } from "../checks/app.mjs";
 
 const tokens = JSON.parse(readFileSync(new URL("../tokens.json", import.meta.url), "utf8"));
@@ -41,6 +41,12 @@ async function run(server, only, list = checks) {
     rmSync(screenshots, { recursive: true, force: true });
   }
 }
+
+// The first Chrome start on a fresh CI machine has taken over a minute; later ones take about a second. Start it once
+// here, with its own limit, so that no test's limit pays for it.
+beforeAll(async () => {
+  await run(serve({ css: tokensToCss(tokens) }), "tokens-restyle");
+}, 180_000);
 
 describe("the browser checks", () => {
   it("fail on a page that is not hydrated", { timeout: 60_000 }, async () => {
