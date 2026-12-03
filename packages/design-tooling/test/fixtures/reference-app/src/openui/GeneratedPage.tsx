@@ -1,7 +1,7 @@
 // Shows a screen written in OpenUI Lang, if the gate accepts it.
 //
 // The app itself calls no model. Two samples were written by hand to system-prompt.txt. The third,
-// live-screen.openui, is one model's reply to that prompt, recorded unedited by scripts/generate.mjs
+// live-screen.openui, is one model's reply to that prompt, recorded unedited,
 // with its origin in live-screen.json. All three take the same path: validateScreen first, Renderer
 // only when it passes.
 import { Renderer } from "@openuidev/react-lang";
@@ -41,7 +41,7 @@ export function GeneratedScreen({ source }: { source: string }) {
     );
   }
   // Renderer wraps its output in two elements of its own with inline styles (position, and an
-  // opacity fade used while a Query loads). They carry no colour, type or size; test/openui.test.tsx
+  // opacity fade used while a Query loads). They carry no colour, type or size; a test
   // pins exactly what they are.
   return <Renderer response={verdict.source} library={library} isStreaming={false} />;
 }

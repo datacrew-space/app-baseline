@@ -1,8 +1,6 @@
 // The comfyui-server adapter of the image-service port, over HTTP.
 //
-// Shapes are those of the image service (`origin/main` of its repository)
-// (src/comfyui_server/server/capabilities/images/{models,routes}.py), recorded in
-// test/fixtures/comfyui-images/. The route chain, because `POST /generate` answers with stored
+// Shapes are those of the image service, recorded in test/fixtures/comfyui-images/. The route chain, because `POST /generate` answers with stored
 // outputs but no image id:
 //
 //   1. POST /api/v1/capabilities/images/generate          -> prompt_id, stored_outputs[{filename, sha256, ...}]
@@ -12,8 +10,7 @@
 //
 // Steps 1 to 3 send `Authorization: Bearer <key>`; the key is read from the environment on the
 // first call and appears in no message, header log or file. Every request has a deadline.
-// `description` and `idempotency_key` are sent when given; the service ignores them until
-// comfyui-server#223 and #224 land.
+// `description` and `idempotency_key` are sent when given; the service does not use them yet.
 
 import { createHash } from "node:crypto";
 import {

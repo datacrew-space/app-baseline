@@ -64,7 +64,7 @@ const { findings, allowedMedia, filesChecked } = lintProject({ css, src, prefix:
 ```
 
 An app's own test can call `lintProject` and keep no copy of the rules.
-The reference app's check (a copy of one app's source, kept as a test fixture), which exits 0 (without its four allowance options it exits 1, naming
+The reference app's check (a sample app's source, kept as a test fixture), which exits 0 (without its four allowance options it exits 1, naming
 `components/Slider.tsx`, `theme-assets.ts`, `720px` and `--sr-fill`):
 
 ```

@@ -1,7 +1,6 @@
-# Base pre-commit config for Python repositories. Copy it to `.pre-commit-config.yaml` and edit the
-# marked slots. pre-commit cannot include another file, so this is a scaffold, not an import.
+# Pre-commit config for this repo. It starts from `configs/python-pre-commit.yaml` in the ci-workflows
+# repository, and its documentation lives there. pre-commit cannot include another file, so this is a copy.
 # Install once per clone:  pre-commit install --hook-type pre-commit --hook-type commit-msg
-# See docs/python-ci.md.
 default_install_hook_types: [pre-commit, commit-msg]
 
 # VENDOR-EXCLUDE SLOT. A top-level `exclude` applies to every hook below. Vendored or third-party

@@ -1,6 +1,6 @@
 # @datacrew-space/design-tooling
 
-Design tooling for app repos, moved here from the repo it was built in. Plain Node (22.12 or later), two
+Design tooling for app repos. Plain Node (22.12 or later), two
 dependencies (`playwright-core`, `pngjs`). Capture uses the Chrome already on the machine (`CHROME_PATH`
 overrides).
 

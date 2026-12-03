@@ -1,4 +1,4 @@
-// A hash router: the demo is static files, so every address must work without a server.
+// A hash router: the app is static files, so every address must work without a server.
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { withViewTransition } from "./view-transition";

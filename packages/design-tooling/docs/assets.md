@@ -42,7 +42,7 @@ printed), 2 usage. The same functions are exported (`runAssets`, `validateManife
 | `checkpoint` | yes | the service's checkpoint file name |
 | `output` | yes | relative path, forward slashes, inside the manifest's folder, ends `.png`, unique |
 | `workflow` | no | free label; part of the idempotency key, not sent to the service |
-| `pipeline` | no | `"sd"` (SD/SDXL checkpoints) or `"flux"` (FLUX UNETs), the values comfyui-server's `GenerateImageRequest.pipeline` documents. Sent when present; when absent the server renders through its default, `flux`, so **name `"sd"` for any SD or SDXL checkpoint**. Part of the idempotency key only when present |
+| `pipeline` | no | `"sd"` (SD/SDXL checkpoints) or `"flux"` (FLUX UNETs), the two pipelines the image service accepts. Sent when present; when absent the server renders through its default, `flux`, so **name `"sd"` for any SD or SDXL checkpoint**. Part of the idempotency key only when present |
 | `tone` | no | `"duotone"`: the file is saved in greyscale. The tint is applied in CSS from two token colours |
 
 Unknown fields are refused, so a typo cannot silently drop a setting. All entries are checked
@@ -59,7 +59,7 @@ before the first call; the error names each bad entry by id with the reason.
 ```
 
 `sha256` and `bytes` are of the saved file (after greyscale). `servedModel` is what the service
-reports it ran; comfyui-server's generate response does not name it yet, so it is `null`,
+reports it ran; the service's generate response does not name it yet, so it is `null`,
 never a guess. `tone` is written only for a duotone entry. The lock is rewritten atomically (sibling file, then rename) after every entry.
 
 An entry is skipped when the lock has it, its `idempotencyKey` and `output` still match the
@@ -96,12 +96,11 @@ whole to a sibling name, then renamed).
 
 ## The comfyui-server adapter
 
-Shapes are from the image service (`origin/main` of its repository) and are recorded in
-`tools/test/fixtures/comfyui-images/`. Each image takes four requests:
+The request and response shapes are recorded in `test/fixtures/comfyui-images/`. Each image takes four requests:
 
 1. `POST /api/v1/capabilities/images/generate` with `prompt`, `negative_prompt`, `width`,
    `height`, `seed`, `checkpoint`, `pipeline` (when the entry names one), and `description` and `idempotency_key` (the service
-   ignores these two until comfyui-server#223 and #224). The answer's `stored_outputs[0]`
+   does not use these two yet). The answer's `stored_outputs[0]`
    gives `filename`, `sha256`, `content_type`.
 2. `GET .../prompt/{prompt_id}?v=new`: the only place the image id appears; matched to the
    stored output by `filename`.
@@ -116,12 +115,12 @@ never written to the lock or a file. The generate request uses the service's def
 
 ## Manual live run
 
-Not part of the tests, and not run in building this tool. When comfyui-server is reachable:
+Not part of the tests. When the image service is reachable:
 
-1. Get an API key for comfyui-server (an agent fetches it from Infisical at the moment of use).
+1. Get an API key for the image service from your secret store.
 2. In a shell, set it without echoing it: `read -rs COMFYUI_SERVER_API_KEY; export COMFYUI_SERVER_API_KEY`.
 3. Dry run first: `node assets.mjs <system>/assets.json --service fake` proves the manifest and the paths. Delete the files and `assets.lock.json` it wrote.
-4. Run: `node assets.mjs <system>/assets.json --base-url <comfyui-server address>`.
+4. Run: `node assets.mjs <system>/assets.json --base-url <image service address>`.
 5. Check: every `output` exists; `assets.lock.json` has `"service": "comfyui-server"`; open one `duotone` file and confirm it is grey.
 6. Run it again: every line must say `skipped` and no request is made.
 7. Look at the images before committing them, and check the prompts name no photographer.

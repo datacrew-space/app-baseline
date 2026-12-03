@@ -9,7 +9,7 @@ import { href, navigate, replaceRoute } from "./router";
 export function HomePage() {
   return (
     <>
-      <PageHeader eyebrow="Reference App" title="Something gentle to listen to" lead="Five small stations built from six openly licensed recordings." />
+      <PageHeader eyebrow="Reference App" title="Something gentle to listen to" lead="Five small stations built from six sample recordings." />
       <Section title="Stations">
         <StationCards stationIds={STATION_IDS} label="Stations" />
       </Section>
@@ -41,7 +41,7 @@ export function SearchPage({ query }: { query: string }) {
       <PageHeader title="Search" />
       <SearchField label="Search stations, tracks and artists" placeholder="Stations, tracks, artists" value={query} onChange={(value) => replaceRoute(href.search(value))} />
       {query.trim() === "" ? (
-        <Notice title="Find something to play">Try a station name such as “Music Box”, or an artist such as “Komiku”.</Notice>
+        <Notice title="Find something to play">Try a station name such as “Music Box”, or an artist such as “Sample Artist”.</Notice>
       ) : nothing ? (
         <Notice title={`Nothing matches “${query.trim()}”`}>There are {stations.length} stations and {tracks.length} tracks here. Check the spelling, or browse them all from Home.</Notice>
       ) : null}
@@ -87,11 +87,11 @@ export function NowPlayingPage() {
 export function CreditsPage() {
   return (
     <>
-      <PageHeader title="Credits" lead="Everything you can hear or read here is openly licensed. Nothing comes from a reference site." />
+      <PageHeader title="Credits" lead="Everything you can hear or read here is sample data." />
       <Section title="Recordings">
         <List label="Recordings and their licences">
           {tracks.map((track) => (
-            <ListRow key={track.id} title={track.credit} subtitle={`${track.licence} · Wikimedia Commons`} meta="Source" href={track.source} />
+            <ListRow key={track.id} title={track.credit} subtitle={track.licence} meta="Source" href={track.source} />
           ))}
         </List>
       </Section>
