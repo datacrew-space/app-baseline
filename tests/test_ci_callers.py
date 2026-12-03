@@ -232,4 +232,4 @@ def test_browser_checks_job_is_gated_and_runs_the_package_tests():
     job = workflow["jobs"]["browser-checks"]
     assert job["defaults"]["run"]["working-directory"] == "packages/browser-checks"
     commands = [step["run"] for step in job["steps"] if "run" in step]
-    assert commands == ["npm ci", "npm test", "npm run test:apps"]
+    assert commands == ["npm ci", "npx playwright-core install ffmpeg", "npm test", "npm run test:apps"]
