@@ -377,10 +377,24 @@ def test_scaffold_review_caller_allows_the_two_app_bots():
     assert job["with"]["allowed-bots"] == "ci-implementer,ci-review-orchestrator"
 
 
+def test_scaffold_pins_the_commit_with_the_on_by_default_reviewer():
+    text = (SCAFFOLD / ".github" / "workflows" / "claude-code-review.yml").read_text(encoding="utf-8")
+    assert text.count("da4a2a816e0b4c6977d55ccb9dceae2d41db71b1") == 4  # pragma: allowlist secret
+
+
+def test_scaffold_app_callers_stay_off_unless_true():
+    for name, variable in (
+        ("dispatch-ready-issues.yml", "ISSUE_DISPATCH_ENABLED"),
+        ("ready-when-green.yml", "READY_WHEN_GREEN_ENABLED"),
+    ):
+        for job in _scaffold_workflow(name)["jobs"].values():
+            assert f"vars.{variable} == 'true'" in job["if"]
+
+
 def test_scaffold_off_notice_only_prints_and_is_not_a_failing_check():
     workflow = _scaffold_workflow("claude-code-review.yml")
     job = workflow["jobs"]["review-off-notice"]
-    assert job["if"] == "${{ vars.CI_CODE_REVIEWER_ENABLED != 'true' && github.event.action != 'edited' }}"
+    assert job["if"] == "${{ vars.CI_CODE_REVIEWER_ENABLED == 'false' && github.event.action != 'edited' }}"
     assert job["permissions"] == {}
     assert job["runs-on"] == "ubuntu-24.04"
     (step,) = job["steps"]
@@ -393,8 +407,9 @@ def test_scaffold_off_notice_only_prints_and_is_not_a_failing_check():
 def test_scaffold_off_notice_is_the_opposite_of_the_review_job():
     """The notice runs exactly when the review does not, and never on a title or body edit."""
     jobs = _scaffold_workflow("claude-code-review.yml")["jobs"]
-    assert "vars.CI_CODE_REVIEWER_ENABLED == 'true'" in jobs["review"]["if"]
-    assert "!= 'true'" in jobs["review-off-notice"]["if"]
+    assert "vars.CI_CODE_REVIEWER_ENABLED != 'false'" in jobs["review"]["if"]
+    assert "vars.CI_CODE_REVIEWER_ENABLED != 'false'" in jobs["runner"]["if"]
+    assert "== 'false'" in jobs["review-off-notice"]["if"]
     assert "github.event.action != 'edited'" in jobs["review-off-notice"]["if"]
 
 
