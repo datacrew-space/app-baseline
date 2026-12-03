@@ -7,8 +7,8 @@
 // Add --viewports 390,768,1280 for one section per width (at most 8), --no-states to skip state forcing.
 // On an attached tab you are using, prefer --no-states: forcing hover shows on the tab (docs/capture.md).
 // --cdp attaches to a running Chrome and reads one tab. It has no way to
-// navigate: a person opens the page (and signs in) first. Be cautious with
-// third-party sites: several refuse automated clients outright.
+// navigate: a person opens the page (and signs in) first. That is the rule for
+// third-party sites, and several of them refuse automated clients outright.
 // --fixture opens a local HTML file in a throwaway Chrome, for tests.
 
 import { pathToFileURL } from "node:url";

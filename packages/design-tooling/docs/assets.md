@@ -123,4 +123,4 @@ Not part of the tests. When the image service is reachable:
 4. Run: `node assets.mjs <system>/assets.json --base-url <image service address>`.
 5. Check: every `output` exists; `assets.lock.json` has `"service": "comfyui-server"`; open one `duotone` file and confirm it is grey.
 6. Run it again: every line must say `skipped` and no request is made.
-7. Look at the images before committing them.
+7. Look at the images before committing them, and check the prompts name no photographer.

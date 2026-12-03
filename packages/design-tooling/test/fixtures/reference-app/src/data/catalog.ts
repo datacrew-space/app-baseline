@@ -47,7 +47,7 @@ const TRACK_TONES: Record<string, Tone> = {
   "track-two": "sky",
   "track-three": "lilac",
   "track-four": "blush",
-  track-five: "sage",
+  "track-five": "sage",
   "track-six": "sand",
 };
 
