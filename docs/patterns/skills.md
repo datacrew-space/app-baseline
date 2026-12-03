@@ -13,8 +13,8 @@ Upstream skills keep improving. A copy goes stale, and an edit cannot be updated
 
 ## How to use it
 
-- Layout: this repository's `skills/` and `rules/` hold only what is specific to building apps this way. They are
-  empty today; the plugin manifest at `.claude-plugin/plugin.json` lists no skills.
+- Layout: this repository's `skills/` and `rules/` hold only what is specific to building apps this way. `skills/start-app/SKILL.md`
+  starts an app from one sentence and links the skills it uses; the plugin loads it from `skills/`.
 - `mattpocock-skills`: `setup-matt-pocock-skills` writes the issue tracker, triage labels and domain-doc layout
   once per repo. `grill-with-docs`, `to-spec`, `to-tickets`, `triage` and the setup skill are
   user-invoked only (`disable-model-invocation: true` in each `SKILL.md`), so an agent reads the installed
@@ -31,5 +31,5 @@ Another skill set, or a forked skill, needs an ADR in the app's repo.
 
 ## Gaps
 
-- There is no start skill in this repository yet. That is tracked by the parent spec (#41).
+- A new session finds `start-app` only once the plugin is discoverable (#10).
 - Whether `impeccable` agrees with the scaffold's no-class rule on `packages/pages` has not been tested.
