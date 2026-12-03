@@ -9,5 +9,5 @@
     "promptTokens": 1781,
     "completionTokens": 231
   },
-  "note": "Sample data. live-screen.openui is the reply as received, with one trailing newline added. It has not been edited."
+  "note": "Sample data. live-screen.openui was written by hand as a stand-in for a model reply; the provider and token counts are made up."
 }

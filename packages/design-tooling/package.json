@@ -2,7 +2,7 @@
   "name": "@datacrew-space/design-tooling",
   "type": "module",
   "version": "0.1.0",
-  "description": "Design tooling for app repos: tokens to CSS, tokens-only lint, capture, compare, propose, and assets.",
+  "description": "Design tooling for app repos: tokens to CSS, tokens-only lint, capture, compare, and propose.",
   "license": "MIT",
   "engines": {
     "node": ">=22.12.0"
@@ -11,13 +11,11 @@
     "design-tokens-to-css": "tokens-to-css.mjs",
     "design-lint": "lint.mjs",
     "design-propose": "propose.mjs",
-    "design-assets": "assets.mjs",
     "design-capture": "extract.mjs",
     "design-compare": "compare.mjs"
   },
   "files": [
     "*.mjs",
-    "image-service",
     "templates",
     "docs"
   ],
@@ -25,7 +23,6 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "playwright-core": "^1.56.0",
-    "pngjs": "^7.0.0"
+    "playwright-core": "^1.56.0"
   }
 }

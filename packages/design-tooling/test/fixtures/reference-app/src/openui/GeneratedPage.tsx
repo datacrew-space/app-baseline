@@ -1,8 +1,8 @@
 // Shows a screen written in OpenUI Lang, if the gate accepts it.
 //
-// The app itself calls no model. Two samples were written by hand to system-prompt.txt. The third,
-// live-screen.openui, is one model's reply to that prompt, recorded unedited,
-// with its origin in live-screen.json. All three take the same path: validateScreen first, Renderer
+// The app itself calls no model. Two samples were written by hand. The third,
+// live-screen.openui, stands in for a model's reply, with sample details
+// in live-screen.json. All three take the same path: validateScreen first, Renderer
 // only when it passes.
 import { Renderer } from "@openuidev/react-lang";
 import { Notice, Prose, Section, Stack } from "../components";
