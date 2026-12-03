@@ -1,0 +1,4 @@
+@import "tailwindcss";
+/* The one generated tokens file, shared with web. */
+@import "../../web/app/tokens.css";
+@import "@datacrew-space/ui-kit/components.css";

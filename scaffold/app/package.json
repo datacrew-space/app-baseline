@@ -8,15 +8,16 @@
   },
   "workspaces": [
     "packages/*",
-    "web"
+    "web",
+    "host"
   ],
   "scripts": {
     "tokens": "node scripts/tokens.mjs",
     "tokens:check": "node scripts/tokens.mjs --check",
     "build:pages": "npm run build -w @app/pages",
-    "lint": "npm run tokens:check && npm run build:pages && eslint . --max-warnings 0 && npm run typecheck -w web && node scripts/lint-design.mjs",
+    "lint": "npm run tokens:check && npm run build:pages && eslint . --max-warnings 0 && npm run typecheck -w web -w host && node scripts/lint-design.mjs",
     "test": "npm run tokens:check && npm run build:pages && vitest run",
-    "build": "npm run tokens:check && npm run build:pages && npm run build -w web",
+    "build": "npm run tokens:check && npm run build:pages && npm run build -w web -w host",
     "check": "browser-checks checks/app.mjs --screenshots screenshots"
   },
   "devDependencies": {

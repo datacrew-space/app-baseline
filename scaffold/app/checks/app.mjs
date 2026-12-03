@@ -1,7 +1,6 @@
 // Browser checks for the app, run by `npm run check` against `next start` (run `npm run build` first):
 //   browser-checks checks/app.mjs --screenshots screenshots
-// A second target, for example the pages mounted under a path prefix in a host app, is one more entry in
-// `servers` and `targets`; the checks stay as they are.
+// Two targets run the same checks: the pages alone (`web`), and the pages mounted at /app in a second Next.js app (`host`).
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +11,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const servers = {
   app: { command: "npm", args: ["run", "start", "-w", "web", "--", "--port", "{port}"], cwd: ".." },
+  host: { command: "npm", args: ["run", "start", "-w", "host", "--", "--port", "{port}"], cwd: ".." },
 };
-export const targets = [{ name: "standalone", server: "app" }];
+export const targets = [
+  { name: "standalone", server: "app" },
+  { name: "mounted", server: "host", path: "/app" },
+];
 
 const HYDRATION_TIMEOUT_MS = 5000;
 
@@ -121,6 +124,34 @@ export const checks = [
       await page.getByText("Count: 1").waitFor({ timeout: HYDRATION_TIMEOUT_MS });
       assertNoErrors(page);
       await shot("home", page);
+    },
+  },
+  {
+    // The package's home link must keep the user in the app it is mounted in. The page is opened with a query and
+    // marked; a client-side navigation to the target's own path drops the query and keeps the mark, a full page load
+    // drops both, and a link to the wrong place (a mounted host without the link wrapper links to the host's `/`) ends elsewhere.
+    name: "links-stay-in-app",
+    run: async ({ url, open, shot, assertNoErrors }) => {
+      const own = new URL(url).pathname.replace(/\/+$/, "") || "/";
+      const page = await open("?from=elsewhere");
+      await page.getByRole("heading", { level: 1, name: "Starter" }).waitFor();
+      await hydrated(page);
+      await page.evaluate(() => {
+        window.__stayed = true;
+      });
+      await page.getByRole("link", { name: "Home" }).click();
+      try {
+        await page.waitForURL((now) => now.search === "", { timeout: HYDRATION_TIMEOUT_MS });
+      } catch (error) {
+        throw new Error(`the home link did not navigate away from ${page.url()}`, { cause: error });
+      }
+      const ended = new URL(page.url()).pathname.replace(/\/+$/, "") || "/";
+      if (ended !== own) throw new Error(`the home link led to ${ended}, not to this app's own path ${own}`);
+      await page.getByRole("heading", { level: 1, name: "Starter" }).waitFor({ timeout: HYDRATION_TIMEOUT_MS });
+      await page.getByRole("button", { name: "Add one" }).waitFor();
+      if (!(await page.evaluate(() => window.__stayed === true))) throw new Error("the home link reloaded the page instead of navigating in the browser");
+      assertNoErrors(page);
+      await shot("after-home-click", page);
     },
   },
   tokensRestyle(JSON.parse(readFileSync(resolve(root, "tokens.json"), "utf8"))),

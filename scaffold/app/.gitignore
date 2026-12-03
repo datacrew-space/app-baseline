@@ -8,6 +8,7 @@ __pycache__/
 # Anchored, so vendor/<name>/dist (a vendored package's build, which is committed) is not ignored.
 node_modules/
 /web/.next/
+/host/.next/
 /packages/*/dist/
 /screenshots/
 *.tsbuildinfo
