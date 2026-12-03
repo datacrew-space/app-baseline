@@ -30,7 +30,7 @@ permissions:
 jobs:
   # Chooses the runner for the review the same way ci.yml does (see there); it runs only when the review does.
   runner:
-    if: ${{ vars.CLAUDE_REVIEW_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
+    if: ${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
     uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@f8011be4a38c618a17216bf5700a5b0bd55a8d77
     permissions:
       contents: read
@@ -41,8 +41,8 @@ jobs:
 
   review:
     needs: runner
-    # Opt-in: set the repository variable CLAUDE_REVIEW_ENABLED=true once the secrets exist.
-    if: ${{ vars.CLAUDE_REVIEW_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
+    # Opt-in: set the repository variable CI_CODE_REVIEWER_ENABLED=true once the secrets exist.
+    if: ${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
     uses: datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@f8011be4a38c618a17216bf5700a5b0bd55a8d77
     with:
       tooling-ref: f8011be4a38c618a17216bf5700a5b0bd55a8d77
