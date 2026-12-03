@@ -2,6 +2,7 @@
 name = "app-baseline"
 version = "0.1.0"
 description = "Shared layer for application repos: scaffolds, design tooling and CI callers."
+license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
   "pyyaml>=6", # read by scripts/ci_conformance.py

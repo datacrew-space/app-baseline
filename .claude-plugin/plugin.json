@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "The shared layer for application repos: scaffolds, design tooling and CI callers.",
   "author": {"name": "datacrew-space"},
+  "license": "MIT",
   "repository": "https://github.com/datacrew-space/app-baseline",
   "keywords": ["scaffold", "ci", "app"]
 }

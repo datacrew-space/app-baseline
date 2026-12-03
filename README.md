@@ -50,3 +50,7 @@ The owner sets two repository variables: `CI_RUNS_ON` (a JSON label such as `["s
 `CI_TRUSTED_ACTORS` (a JSON array of logins). Keep self-hosted runners off public repositories: a pull request
 there can edit the workflow files and the selector with them. The `ci-ok` gate runs on `ubuntu-latest` and fails
 unless the selector succeeded.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). An app made from the scaffold keeps the licence files in its `vendor/` folders.
