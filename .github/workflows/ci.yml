@@ -144,7 +144,7 @@ jobs:
         working-directory: ${{ runner.temp }}/starter
       - run: npm run check
         working-directory: ${{ runner.temp }}/starter
-      - run: uv run python scripts/ci_conformance.py "$RUNNER_TEMP/starter"
+      - run: uv run python scripts/ci_conformance.py "$RUNNER_TEMP/starter" --require-ci-apps
 
   # The single required status check. It lives in the caller, not in the reusable workflow, so the
   # check name stays `ci-ok`. `if: always()` runs it even when a needed job failed, where a skipped

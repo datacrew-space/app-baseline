@@ -1,0 +1,50 @@
+name: Ready when green
+
+# Marks a draft pull request ready for review once `ci-ok` is green on its head, when it carries the
+# `ready-for-review` label (the dispatcher adds it). Marking it ready starts the review loop.
+# OFF until the owner sets the repository variable READY_WHEN_GREEN_ENABLED to `true`.
+# `scripts/ci_apps_status.py OWNER/REPO` of app-baseline says whether it is on.
+# Pin BOTH the `uses:` ref and `tooling-ref` to the same commit SHA as every other caller, and bump them together.
+#
+# pull_request_target and workflow_run run THIS file from the default branch, so a pull request cannot edit it to
+# run its own code with the token. Never add a checkout of the pull request here.
+#
+# Secrets come from Infisical, folder /github, with exactly the names READY_APP_ID and READY_APP_PRIVATE_KEY.
+# The repository secrets INFISICAL_CLIENT_ID and INFISICAL_CLIENT_SECRET are the identity that reads them.
+# The App's bot login (ci-review-orchestrator) must be in `allowed-bots` of claude-code-review.yml.
+
+on:
+  workflow_run:
+    workflows: [CI] # the `name:` of ci.yml, the workflow that produces `ci-ok`
+    types: [completed]
+  pull_request_target:
+    types: [labeled, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ready-when-green
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    # Opt-in. Same-repository runs only. Only the label (and a PR becoming ready, so a stack cascades) does anything.
+    # The label name here must match the shared workflow's `ready-label` and the dispatcher's `ready-for-review-label`.
+    if: >-
+      ${{ vars.READY_WHEN_GREEN_ENABLED == 'true' &&
+      (github.event_name != 'pull_request_target' || github.event.action == 'ready_for_review' || github.event.label.name == 'ready-for-review') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) }}
+    uses: datacrew-space/ci-workflows/.github/workflows/ready-when-green.yml@f8011be4a38c618a17216bf5700a5b0bd55a8d77
+    permissions:
+      contents: read
+    with:
+      tooling-ref: f8011be4a38c618a17216bf5700a5b0bd55a8d77
+      runs-on: '"ubuntu-24.04"'
+      ci-check: ci-ok
+      secret-source: infisical
+      infisical-domain: ${{ vars.INFISICAL_DOMAIN }}
+      infisical-project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+    secrets:
+      INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+      INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}

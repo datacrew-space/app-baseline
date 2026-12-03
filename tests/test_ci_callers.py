@@ -198,19 +198,35 @@ def test_gate_outcome_for_each_runner_and_job_result(runner, other, expected):
     )
 
 
+APP_CALLER_FILES = ("dispatch-ready-issues.yml", "ready-when-green.yml")
+
+
+def jobs_text(text: str) -> list[str]:
+    return [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+
+
 def _wiring_problems(directory: Path) -> list[str]:
     """With CI_RUNS_ON and CI_TRUSTED_ACTORS unset, where each job would run, and what is not the selector."""
     problems: list[str] = []
     for path in sorted((directory / ".github" / "workflows").glob("*.yml")):
         text = path.read_text(encoding="utf-8")
         jobs = yaml.safe_load(text)["jobs"]
+        if path.name in APP_CALLER_FILES:
+            # Holds a write token: a fixed GitHub-hosted label, never the selector (which could answer self-hosted).
+            for name, job in jobs.items():
+                where = job["with"].get("runs-on")
+                if where not in ('"ubuntu-24.04"', '"ubuntu-latest"') or "runner" in str(job.get("needs")):
+                    problems.append(f"{path.name}: job {name} runs on {where!r}")
+            if any("CI_RUNS_ON" in line or "self-hosted" in line for line in jobs_text(text)):
+                problems.append(f"{path.name}: names the runner variable")
+            continue
         selector = jobs["runner"]["with"]
         if selector["trusted-runs-on"] != "${{ vars.CI_RUNS_ON }}":
             problems.append(f"{path.name}: trusted-runs-on is not the variable alone")
         if selector["trusted-actors"] != "${{ vars.CI_TRUSTED_ACTORS || '[]' }}":
             problems.append(f"{path.name}: trusted-actors does not default to an empty list")
         for name, job in jobs.items():
-            if name == "runner":
+            if name == "runner" or (name == "review-off-notice" and job["runs-on"] == "ubuntu-24.04"):
                 continue
             where = job.get("runs-on") or job["with"].get("runs-on")
             if name == "ci-ok":
@@ -284,7 +300,7 @@ def test_starter_job_is_gated_and_runs_the_instantiated_app():
         "npm test",
         "npm run build",
         "npm run check",
-        'uv run python scripts/ci_conformance.py "$RUNNER_TEMP/starter"',
+        'uv run python scripts/ci_conformance.py "$RUNNER_TEMP/starter" --require-ci-apps',
     ]
     npm_steps = [step for step in steps if str(step.get("run", "")).startswith("npm")]
     assert {step["working-directory"] for step in npm_steps} == {"${{ runner.temp }}/starter"}
@@ -294,3 +310,114 @@ def test_instance_node_job_builds_and_runs_the_browser_check():
     instance = yaml.safe_load((SCAFFOLD / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     commands = [step["run"] for step in instance["jobs"]["node"]["steps"] if "run" in step]
     assert commands == ["npm ci", "npm run lint", "npm test", "npm run build", "npm run check"]
+
+
+# --- the CI-app callers of the scaffold --------------------------------------------------------------------------
+
+
+def _scaffold_workflow(name: str) -> dict:
+    return yaml.safe_load((SCAFFOLD / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+
+
+def test_scaffold_dispatcher_is_off_unless_its_variable_is_true():
+    job = _scaffold_workflow("dispatch-ready-issues.yml")["jobs"]["dispatch"]
+    assert job["if"].startswith("${{ vars.ISSUE_DISPATCH_ENABLED == 'true' && (")
+
+
+def test_scaffold_ready_when_green_is_off_unless_its_variable_is_true():
+    job = _scaffold_workflow("ready-when-green.yml")["jobs"]["sweep"]
+    assert job["if"].startswith("${{ vars.READY_WHEN_GREEN_ENABLED == 'true' &&")
+
+
+def test_scaffold_ready_when_green_never_checks_out_pull_request_code():
+    text = (SCAFFOLD / ".github" / "workflows" / "ready-when-green.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    assert "pull_request_target" in workflow[True]
+    assert "checkout" not in "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    assert all("steps" not in job for job in workflow["jobs"].values())
+    assert workflow[True]["workflow_run"]["workflows"] == [_scaffold_workflow("ci.yml")["name"]]
+    assert workflow["jobs"]["sweep"]["with"]["ci-check"] == "ci-ok"
+
+
+@pytest.mark.parametrize("name", ["dispatch-ready-issues.yml", "ready-when-green.yml"])
+def test_scaffold_app_callers_read_infisical_coordinates_from_variables(name):
+    (job,) = _scaffold_workflow(name)["jobs"].values()
+    assert job["with"]["secret-source"] == "infisical"
+    assert job["with"]["infisical-domain"] == "${{ vars.INFISICAL_DOMAIN }}"
+    assert job["with"]["infisical-project-slug"] == "${{ vars.INFISICAL_PROJECT_SLUG }}"
+    assert job["with"]["runs-on"] == '"ubuntu-24.04"'
+    assert "needs" not in job
+
+
+def test_scaffold_dispatcher_gets_the_agent_and_publish_identities_and_only_the_narrow_node_tools():
+    job = _scaffold_workflow("dispatch-ready-issues.yml")["jobs"]["dispatch"]
+    assert set(job["secrets"]) == {
+        "INFISICAL_AGENT_CLIENT_ID",
+        "INFISICAL_AGENT_CLIENT_SECRET",
+        "INFISICAL_CLIENT_ID",
+        "INFISICAL_CLIENT_SECRET",
+    }
+    assert job["with"]["setup-command"] == "npm ci"
+    assert job["with"]["extra-allowed-tools"] == "Bash(npm test),Bash(npm run lint),Bash(npm run build)"
+    assert "*" not in job["with"]["extra-allowed-tools"]
+
+
+def test_scaffold_names_the_infisical_secret_names_and_folder():
+    for name, secrets in (
+        ("dispatch-ready-issues.yml", ("IMPLEMENTER_APP_ID", "IMPLEMENTER_APP_PRIVATE_KEY", "CLAUDE_CODE_OAUTH_TOKEN")),
+        ("ready-when-green.yml", ("READY_APP_ID", "READY_APP_PRIVATE_KEY")),
+    ):
+        text = (SCAFFOLD / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        assert "/github" in text
+        assert all(secret in text for secret in secrets)
+
+
+def test_scaffold_review_caller_allows_the_two_app_bots():
+    job = _scaffold_workflow("claude-code-review.yml")["jobs"]["review"]
+    assert job["with"]["allowed-bots"] == "ci-implementer,ci-review-orchestrator"
+
+
+def test_scaffold_off_notice_only_prints_and_is_not_a_failing_check():
+    workflow = _scaffold_workflow("claude-code-review.yml")
+    job = workflow["jobs"]["review-off-notice"]
+    assert job["if"] == "${{ vars.CI_CODE_REVIEWER_ENABLED != 'true' && github.event.action != 'edited' }}"
+    assert job["permissions"] == {}
+    assert job["runs-on"] == "ubuntu-24.04"
+    (step,) = job["steps"]
+    assert "uses" not in step and "secrets" not in job and "needs" not in job
+    assert "::warning title=CI code reviewer is off::" in step["run"]
+    assert "GITHUB_STEP_SUMMARY" in step["run"]
+    assert "exit" not in step["run"] and not step.get("continue-on-error")
+
+
+def test_scaffold_off_notice_is_the_opposite_of_the_review_job():
+    """The notice runs exactly when the review does not, and never on a title or body edit."""
+    jobs = _scaffold_workflow("claude-code-review.yml")["jobs"]
+    assert "vars.CI_CODE_REVIEWER_ENABLED == 'true'" in jobs["review"]["if"]
+    assert "!= 'true'" in jobs["review-off-notice"]["if"]
+    assert "github.event.action != 'edited'" in jobs["review-off-notice"]["if"]
+
+
+@pytest.mark.parametrize(("python", "node"), [(True, False), (False, True), (True, True)])
+def test_instance_carries_the_dotfolders_with_the_app_callers_and_the_agent_prompt(tmp_path, python, node):
+    instantiate_scaffold.instantiate(tmp_path / "app", python=python, node=node, vendor=dict)
+    app = tmp_path / "app"
+    for name in ("dispatch-ready-issues.yml", "ready-when-green.yml"):
+        assert (app / ".github" / "workflows" / name).is_file()
+    prompt = (app / ".agents" / "agents" / "ticket-implementer.md").read_text(encoding="utf-8")
+    assert "## CI contract" in prompt and "pr-body.md" in prompt
+    assert "scaffold:" not in prompt
+    assert ("npm test" in prompt) is node
+    assert ("uv run pytest" in prompt) is python
+    workflow = yaml.safe_load((app / ".github" / "workflows" / "dispatch-ready-issues.yml").read_text(encoding="utf-8"))
+    assert ("setup-command" in workflow["jobs"]["dispatch"]["with"]) is node
+
+
+def test_agent_prompt_keeps_the_ci_contract_of_the_shared_example():
+    text = (SCAFFOLD / ".agents" / "agents" / "ticket-implementer.md").read_text(encoding="utf-8")
+    for line in (
+        "- Commit locally with `git add` and `git commit`. Do not push, open a PR, comment or change labels:",
+        "- Write the PR body to `$RUNNER_TEMP/out/pr-body.md`: a Summary, what you ran and saw as Evidence, and",
+        "- If you made no commit, write in that file what blocked you. The issue then goes to a human.",
+    ):
+        assert line in text
