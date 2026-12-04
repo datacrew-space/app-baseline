@@ -2,8 +2,8 @@
 
 This repository is an application. Read this file and the README before you change anything.
 
-Setting up the idea, spec, tickets and CI: the `start-app` skill in app-baseline (`skills/start-app/SKILL.md`)
-links each skill it uses.
+Parent repo: `datacrew-space/app-baseline`. Read its [`AGENTS.md`](https://github.com/datacrew-space/app-baseline/blob/main/AGENTS.md)
+before setting up or changing the idea, spec, tickets or CI.
 
 # scaffold:begin:node
 ## Layout
