@@ -46,7 +46,8 @@ def test_trigger_requires_app_baseline_and_not_start_project():
 
 def test_scaffold_agents_has_exactly_one_setup_pointer():
     text = (ROOT / "scaffold" / "app" / "AGENTS.md").read_text(encoding="utf-8")
-    assert text.count("skills/start-app/SKILL.md") == 1
+    assert text.count("datacrew-space/app-baseline/blob/main/AGENTS.md") == 1
+    assert "skills/start-app/SKILL.md" in (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "set-up-tickets" not in text
 
 
