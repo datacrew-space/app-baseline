@@ -25,22 +25,22 @@ jobs:
   # label such as '["self-hosted","linux"]') and CI_TRUSTED_ACTORS (a JSON array of logins).
   # Never attach self-hosted runners to a public repository: a pull request there can edit this file.
   runner:
-    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
+    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@bf6614864af505d3f3a7f8a61814cca637b3fbb8
     permissions:
       contents: read
     with:
-      tooling-ref: da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
+      tooling-ref: bf6614864af505d3f3a7f8a61814cca637b3fbb8
       trusted-runs-on: ${{ vars.CI_RUNS_ON }}
       trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}
 
   # scaffold:begin:python
   python:
     needs: runner
-    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
+    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@bf6614864af505d3f3a7f8a61814cca637b3fbb8
     with:
       runs-on: ${{ needs.runner.outputs.runs-on }}
       # working-directory: path/to/uv-project   # when pyproject.toml is not at the repository root
-      tooling-ref: da4a2a816e0b4c6977d55ccb9dceae2d41db71b1
+      tooling-ref: bf6614864af505d3f3a7f8a61814cca637b3fbb8
   # scaffold:end:python
 
   # scaffold:begin:node

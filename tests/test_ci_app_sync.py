@@ -315,7 +315,7 @@ def test_uses_and_tooling_ref_cannot_be_split_by_an_entry(instance):
     _repin_review_tooling_only(
         instance,
         REVIEW,
-        "tooling-ref: da4a2a816e0b4c6977d55ccb9dceae2d41db71b1\n      infisical-domain",
+        "tooling-ref: bf6614864af505d3f3a7f8a61814cca637b3fbb8\n      infisical-domain",
         f"tooling-ref: {OTHER}\n      infisical-domain",
     )
     assert "pin" in _texts(instance) and "differs from the other pin" in _texts(instance)

@@ -198,7 +198,7 @@ def test_gate_outcome_for_each_runner_and_job_result(runner, other, expected):
     )
 
 
-APP_CALLER_FILES = ("dispatch-ready-issues.yml", "ready-when-green.yml")
+APP_CALLER_FILES = ("dispatch-ready-issues.yml", "ready-when-green.yml", "auto-merge.yml")
 
 
 def jobs_text(text: str) -> list[str]:
@@ -379,7 +379,7 @@ def test_scaffold_review_caller_allows_the_two_app_bots():
 
 def test_scaffold_pins_the_commit_with_the_on_by_default_reviewer():
     text = (SCAFFOLD / ".github" / "workflows" / "claude-code-review.yml").read_text(encoding="utf-8")
-    assert text.count("da4a2a816e0b4c6977d55ccb9dceae2d41db71b1") == 4  # pragma: allowlist secret
+    assert text.count("bf6614864af505d3f3a7f8a61814cca637b3fbb8") == 4  # pragma: allowlist secret
 
 
 def test_scaffold_app_callers_stay_off_unless_true():
