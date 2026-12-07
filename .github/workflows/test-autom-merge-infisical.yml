@@ -1,0 +1,21 @@
+name: Test auto-merge infisical secrets
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: datacrew-space/ci-workflows/.github/workflows/auto-merge.yml@bf6614864af505d3f3a7f8a61814cca637b3fbb8
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      tooling-ref: bf6614864af505d3f3a7f8a61814cca637b3fbb8
+      runs-on: '"ubuntu-latest"'
+      app-token: true
+      secret-source: infisical
+      infisical-domain: ${{ vars.INFISICAL_DOMAIN }}
+      infisical-project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+    secrets:
+      INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+      INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
