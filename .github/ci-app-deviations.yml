@@ -31,7 +31,3 @@
   field: jobs.review.secrets.FALLBACK_AUTH_TOKEN
   value: present
   reason: The public gateway requires a bearer token; the value comes from the HOUSE_GATEWAY_TOKEN repository secret.
-- workflow: claude-code-review.yml
-  field: pin
-  value: bf6614864af505d3f3a7f8a61814cca637b3fbb8
-  reason: Adopt the merged CI reviewer-of-record workflow and its single-shot fallback.

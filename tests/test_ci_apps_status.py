@@ -377,7 +377,7 @@ def _review_caller(*jobs: str) -> dict[str, str]:
     return {f"{WORKFLOWS}/claude-code-review.yml": "name: r\non: pull_request\njobs:\n" + "".join(jobs)}
 
 
-SHARED_REVIEW = "datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@da4a2a816e0b4c6977d55ccb9dceae2d41db71b1"  # pragma: allowlist secret
+SHARED_REVIEW = "datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@bf6614864af505d3f3a7f8a61814cca637b3fbb8"  # pragma: allowlist secret
 
 
 def _review_job(gate: str) -> str:
