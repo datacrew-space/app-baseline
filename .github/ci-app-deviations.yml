@@ -15,3 +15,23 @@
   field: jobs.review.with.allowed-bots
   value: absent
   reason: This repo has no dispatcher or ready-when-green caller, so no App's pull requests need listing.
+- workflow: claude-code-review.yml
+  field: jobs.review.with.auto-merge-label
+  value: automerge
+  reason: Green reviews arm native auto-merge for this repo's completed PRs.
+- workflow: claude-code-review.yml
+  field: jobs.review.with.fallback-base-url
+  value: ${{ vars.HOUSE_GATEWAY_BASE_URL }}
+  reason: Claude quota/auth failures retry once on the configured house gateway.
+- workflow: claude-code-review.yml
+  field: jobs.review.with.fallback-model
+  value: claude-house
+  reason: Claude Code requires a claude-prefixed alias; the gateway maps it to the house model.
+- workflow: claude-code-review.yml
+  field: jobs.review.secrets.FALLBACK_AUTH_TOKEN
+  value: present
+  reason: The public gateway requires a bearer token; the value comes from the HOUSE_GATEWAY_TOKEN repository secret.
+- workflow: claude-code-review.yml
+  field: pin
+  value: bf6614864af505d3f3a7f8a61814cca637b3fbb8
+  reason: Adopt the merged CI reviewer-of-record workflow and its single-shot fallback.
