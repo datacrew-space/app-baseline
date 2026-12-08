@@ -24,7 +24,7 @@
     "@datacrew-space/browser-checks": "file:vendor/browser-checks",
     "@datacrew-space/design-tooling": "file:vendor/design-tooling",
     "@types/node": "^26.6.6",
-    "eslint": "^9.39.5",
+    "eslint": "^10.0.0",
     "eslint-config-next": "^16.4.6",
     "react-dom": "^19.3.1",
     "typescript": "^6.0.3",
