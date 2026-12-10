@@ -11,7 +11,7 @@ dependencies = [
 [dependency-groups]
 dev = [
   "pytest>=8",
-  "ruff==0.17.4", # keep equal to the ruff-pre-commit rev in .pre-commit-config.yaml
+  "ruff==0.17.7", # keep equal to the ruff-pre-commit rev in .pre-commit-config.yaml
 ]
 
 [tool.uv]
