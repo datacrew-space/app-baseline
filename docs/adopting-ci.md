@@ -17,7 +17,7 @@ match. Both read the pin from the files themselves; nothing here names a host, c
 | `.github/workflows/ci.yml`, job `runner` | the shared runner selector (`select-runner.yml`) | always |
 | `.github/workflows/ci.yml`, job `python` | the shared Python CI (`python-ci.yml`) | the repo has Python (uv) |
 | `.github/workflows/ci.yml`, job `node` | nothing shared: a local `npm ci`, lint, test, build and browser-check job (Chrome is on the hosted image) | the repo has Node |
-| `.github/workflows/ci.yml`, job `ci-ok` | nothing: the one gate that needs every other job, on `ubuntu-latest` | always |
+| `.github/workflows/ci.yml`, job `ci-ok` | nothing: the one gate that needs every other job, on the selector's runner (`ubuntu-latest` if the selector fails) | always |
 
 Every `uses:` of `ci-workflows` and every `tooling-ref` carries the same 40-character commit. The pin is
 not moved when you instantiate; bump it later in one reviewed change that edits all of them together.
@@ -39,7 +39,7 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
    `ci-workflows` (the `python` job runs them); see `docs/python-ci.md` there. A Node repo needs `lint`, `test`,
    `build` and `check` scripts in `package.json` and a lockfile; the `--node` instance is the Next.js starter that has them (see below). Set `working-directory` in the `node` job if
    `package.json` is not at the root.
-5. To use self-hosted runners for a private repository, the owner sets the repository variables `CI_RUNS_ON` and
+5. To use self-hosted runners, the owner sets the repository variables `CI_RUNS_ON` and
    `CI_TRUSTED_ACTORS` (see Runners below). Leave both unset to run everything on GitHub-hosted runners.
 6. Check the result from this repository, against the repository's checkout:
 
@@ -76,7 +76,7 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
   `${{ needs.runner.outputs.runs-on }}` and needs `runner`, or `'"ubuntu-latest"'`; `python-ci.yml` and
   `claude-code-review.yml` must pass it. `vars.CI_RUNS_ON` and a `self-hosted` label appear
   nowhere else in a workflow file; only the selector's `trusted-runs-on` reads the variable.
-- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` with exactly `if: always()`, lists every other job in
+- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (the app profile; a library stays hosted) with exactly `if: always()`, lists every other job in
   `needs` (so the selector too), and has a step that fails when the selector did not succeed or a needed job
   failed or was cancelled, over `needs.*.result`. There is no hand-kept result list, so a job added to `needs`
   is gated without a second edit. A job skipped on purpose does not fail the gate, but a skipped selector does.
@@ -91,13 +91,15 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 ## Runners
 
 Every run picks its runner with the shared `select-runner.yml` of `ci-workflows`, in the job `runner` of both
-workflow files. Self-hosted runners are used only when the repository is private, the run is a push, pull request or manual run,
+workflow files. Self-hosted runners are used only when the repository is private (or public or internal with `CI_RUNNER_GATE` set to `enforced`), the run is a push, pull request or manual run,
 the actor, the account that re-ran the job and the pull request author are all in `CI_TRUSTED_ACTORS`, and a pull request comes from a branch of the
 same repository. Every other run, and every run while a variable is unset, uses GitHub-hosted `ubuntu-latest`.
 The owner sets two repository variables: `CI_RUNS_ON` (a JSON label such as `["self-hosted","linux"]`) and
-`CI_TRUSTED_ACTORS` (a JSON array of logins). Keep self-hosted runners off public repositories: a pull request
-there can edit the workflow files and the selector with them. The `ci-ok` gate runs on `ubuntu-latest` and fails
-unless the selector succeeded.
+`CI_TRUSTED_ACTORS` (a JSON array of logins). In a public repository a pull request can edit the
+workflow files and the selector with them, so the runner itself must refuse untrusted accounts; the owner sets
+`CI_RUNNER_GATE` to `enforced` only after testing each runner with `scripts/check_runner_gate.py` of ci-workflows.
+The behaviour needs a ci-workflows pin that includes the runner gate. The `ci-ok` gate runs on the selector's
+runner and fails unless the selector succeeded.
 Every job except `ci-ok` needs `runner`. Your own jobs use `runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}`;
 calls of shared workflows pass `runs-on: ${{ needs.runner.outputs.runs-on }}`. `docs/select-runner.md` of
 `ci-workflows` has the full rule and its limits. Setting the variables is a human step.
