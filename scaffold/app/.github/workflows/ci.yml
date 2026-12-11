@@ -19,11 +19,12 @@ permissions:
   contents: read
 
 jobs:
-  # Chooses the runner for every job below: trusted accounts on a same-repository branch of a private
-  # repository may use the self-hosted label in the repository variable CI_RUNS_ON; every other run, and
-  # every run while a variable is unset, uses GitHub-hosted ubuntu-latest. The owner sets CI_RUNS_ON (a JSON
-  # label such as '["self-hosted","linux"]') and CI_TRUSTED_ACTORS (a JSON array of logins).
-  # Never attach self-hosted runners to a public repository: a pull request there can edit this file.
+  # Chooses the runner for every job below: trusted accounts on a same-repository branch may use the
+  # self-hosted label in the repository variable CI_RUNS_ON; every other run, and every run while a variable
+  # is unset, uses GitHub-hosted ubuntu-latest. The owner sets CI_RUNS_ON (a JSON label such as
+  # '["self-hosted","linux"]') and CI_TRUSTED_ACTORS (a JSON array of logins). In a public repository the
+  # selector also needs CI_RUNNER_GATE=enforced, which the owner sets only after every reachable self-hosted
+  # runner refuses untrusted accounts itself: a pull request there can edit this file.
   runner:
     uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@bf6614864af505d3f3a7f8a61814cca637b3fbb8
     permissions:
@@ -89,8 +90,8 @@ jobs:
       - node
       # scaffold:end:node
     if: always()
-    # Always GitHub-hosted, so the gate starts whatever the selector answers.
-    runs-on: ubuntu-latest
+    # Runs where the selector sends the run; if the selector fails, GitHub-hosted, so the gate still starts.
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       # No hand-kept list: this reads every job in `needs`, so a job you add there is gated automatically.

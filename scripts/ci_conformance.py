@@ -19,7 +19,7 @@ list means the callers conform. What it requires, compared with the scaffold:
   `${{ needs.runner.outputs.runs-on }}` (and needs `runner`) or `'"ubuntu-latest"'`; `python-ci.yml` and
   `claude-code-review.yml` of ci-workflows must pass it. `vars.CI_RUNS_ON` and a `self-hosted` label appear
   nowhere else in a workflow file (only as the selector's `trusted-runs-on`);
-- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` with exactly `if: always()`, needs every other job
+- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (the app profile; a library stays hosted) with exactly `if: always()`, needs every other job
   (so the selector too), and has a step that fails when the selector did not succeed or a needed job failed or
   was cancelled, over `needs.*.result`, so no hand-kept result list can fall behind `needs`. That step's
   condition is exactly `needs.runner.result != 'success' || contains(needs.*.result, 'failure') ||
@@ -86,6 +86,9 @@ HOSTED_JSON = '"ubuntu-latest"'  # the same, as the JSON a `runs-on` input takes
 SELECTED_OWN = "${{ fromJSON(needs.runner.outputs.runs-on) }}"
 SELECTED_SHARED = "${{ needs.runner.outputs.runs-on }}"
 HOSTED = "ubuntu-latest"
+SELECTED_GATE = (
+    "${{ fromJSON(needs.runner.outputs.runs-on || '\"ubuntu-latest\"') }}"  # app profile: the gate follows the selector
+)
 DIRECT_RUNNER = re.compile(r"CI_RUNS_ON|self-hosted", re.IGNORECASE)
 GATE_CONDITION = (
     "needs.runner.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
@@ -222,8 +225,13 @@ def _check_gate(display: str, jobs: dict[str, dict], library: bool = False) -> l
     if gate is None:
         return [Drift(display, f"no `{GATE_JOB}` job")]
     drift: list[Drift] = []
-    if str(gate.get("runs-on", "")).strip() != HOSTED:
-        drift.append(Drift(display, f"`{GATE_JOB}` does not run on plain `{HOSTED}`"))
+    allowed = (HOSTED,) if library else (HOSTED, SELECTED_GATE)
+    if _squash(str(gate.get("runs-on", ""))) not in allowed:
+        drift.append(
+            Drift(
+                display, f"`{GATE_JOB}` does not run on `{HOSTED}`" + ("" if library else " or the selector's runner")
+            )
+        )
     if not ALWAYS.fullmatch(str(gate.get("if", "")).strip()):
         drift.append(Drift(display, f"`{GATE_JOB}` does not run exactly `if: always()`"))
     steps = [step for step in gate.get("steps") or [] if isinstance(step, dict)]

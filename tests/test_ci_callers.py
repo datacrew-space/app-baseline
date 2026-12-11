@@ -230,7 +230,7 @@ def _wiring_problems(directory: Path) -> list[str]:
                 continue
             where = job.get("runs-on") or job["with"].get("runs-on")
             if name == "ci-ok":
-                ok = where == "ubuntu-latest"
+                ok = where in ("ubuntu-latest", "${{ fromJSON(needs.runner.outputs.runs-on || '\"ubuntu-latest\"') }}")
             else:
                 ok = where in (
                     "${{ needs.runner.outputs.runs-on }}",
