@@ -93,8 +93,8 @@ def test_missing_ci_ok_job_is_named(instance):
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("ci-ok:", "gate:", 1), encoding="utf-8", newline="\n")
     drift = check(instance)
-    assert [d.file for d in drift] == [".github/workflows/ci.yml"]
-    assert "ci-ok" in drift[0].difference
+    assert {d.file for d in drift} == {".github/workflows/ci.yml"}
+    assert any("no `ci-ok` job" in d.difference for d in drift)
 
 
 def test_gate_that_does_not_wait_for_a_job_is_named(instance):
@@ -375,14 +375,31 @@ def test_gate_without_the_runner_clause_is_named(instance):
     assert "exact condition" in _only(check(instance))
 
 
-def test_gate_not_on_ubuntu_latest_is_named(instance):
-    _edit(
-        instance,
-        "ci.yml",
-        "    runs-on: ubuntu-latest\n    timeout-minutes: 5",
-        "    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}\n    timeout-minutes: 5",
-    )
-    assert "does not run on plain `ubuntu-latest`" in _only(check(instance))
+SELECTED = "    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on || '\"ubuntu-latest\"') }}\n    timeout-minutes: 5"
+
+
+def test_gate_on_the_selected_runner_is_accepted(instance):
+    assert SELECTED in _wf(instance, "ci.yml").read_text(encoding="utf-8")
+    assert not _differences(check(instance), "ci.yml")
+
+
+def test_gate_on_plain_ubuntu_latest_is_accepted(instance):
+    _edit(instance, "ci.yml", SELECTED, "    runs-on: ubuntu-latest\n    timeout-minutes: 5")
+    assert not _differences(check(instance), "ci.yml")
+
+
+@pytest.mark.parametrize(
+    "runs_on",
+    [
+        "${{ fromJSON(needs.runner.outputs.runs-on) }}",
+        "${{ fromJSON(needs.runner.outputs.runs-on || '\"self-hosted\"') }}",
+        "${{ vars.CI_RUNS_ON }}",
+        "self-hosted",
+    ],
+)
+def test_gate_on_any_other_runner_is_named(instance, runs_on):
+    _edit(instance, "ci.yml", SELECTED, f"    runs-on: {runs_on}\n    timeout-minutes: 5")
+    assert "does not run on `ubuntu-latest` or the selector's runner" in _only(check(instance))
 
 
 def test_gate_that_does_not_need_the_selector_is_named(instance):
