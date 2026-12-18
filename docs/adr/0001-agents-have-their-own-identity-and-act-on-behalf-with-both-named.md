@@ -1,6 +1,6 @@
 # 0001: Agents have their own identity, and acting for a person names both
 
-Status: Proposed (2026-12-18)
+Status: Accepted (2026-12-18); verification mechanism decided in the addendum below
 
 ## Question
 
@@ -64,3 +64,43 @@ with the decision from #102.
 
 An app that cannot meet rules 1 to 5 records why in its own repo's ADR, as `docs/patterns/auth.md` already requires
 for any departure.
+
+## Addendum (2026-12-18)
+
+Settles the open question above (#102). The original Decision stands. Checked against the delegated-token exchange in
+the knowledge service that issues delegated tokens, and against `crew-auth` at its current `main`.
+
+### Decided
+
+1. **A delegated token is an opaque token the issuer checks, not a signed claim set.** The existing exchange mints a
+   random string with a distinct wire prefix (`dcd_`) and keeps its claims in a row at the issuer. It has no signing
+   key, so no other app can verify it locally. This is kept, because revocation is then a row lookup and a person's
+   revocation takes effect on the next call.
+2. **Every app, including the issuer's own, verifies it the same way: by asking the issuer who it is.** The issuer's
+   whoami call (`GET /api/v1/users/me`) returns the owner's `user_id`, the acting agent (`actor`) and the run
+   (`agent_run_id`). One call gives an app both identities; there is no second lookup and no claim to parse.
+3. **The owner is read as `user_id`, never as an email.** The existing token's `sub` is an email today. An app uses the
+   whoami `user_id` and keys data on `(issuer, user_id)` as `docs/patterns/auth.md` already requires.
+4. **A call with no `actor` is not a delegation.** An app that expects a delegated call refuses a whoami result with an
+   empty `actor` instead of treating it as the person driving.
+5. **Which token an app receives.** A person driving an app: the app forwards the person's own token and sees no actor.
+   An agent acting for a person: the app receives a delegated token and records `owner = user_id`, `actor = actor`
+   (rule 5). An agent working alone, or an app's own scheduled work: the agent's or app's own credential, owner is the
+   agent or the app, no actor.
+6. **The verification client belongs in `crew-auth`**, beside `verify_datacrew_token`, so no app writes its own. It
+   returns one result carrying owner id, actor and run id.
+7. **Interim rule retired.** The "send the agent's own credential and the person's id as a recorded field" rule above
+   is replaced by points 1 to 6.
+
+### Needs a change (not decided to exist yet)
+
+- **`crew-auth`**: no delegated-token client or verification result exists. Tracked in
+  [crew-auth#32](https://github.com/datacrew-space/crew-auth/issues/32), which extends the exchange/refresh/whoami client
+  in [crew-auth#21](https://github.com/datacrew-space/crew-auth/issues/21). `docs/patterns/auth.md` says so under
+  "Gaps" until it is released.
+- **The issuer**: today `actor` is a free string the caller supplies at exchange. Rules 1 and 4 need the issuer to
+  require that `actor` is a registered agent user and that the person delegated to it before it mints. Until then a
+  delegated token proves who the issuer was told, not that the person consented.
+- **Agent users**: where they are created and listed is still not decided here. It is part of the issuer change.
+
+Landed: docs only. No code in this repository changes.
