@@ -3,18 +3,42 @@
   "$id": "urn:app-baseline:entitlements:v1:common",
   "title": "Shared definitions",
   "$defs": {
-    "text": { "type": "string", "minLength": 1 },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
     "principal": {
       "title": "Principal: issuer + subject, never an email",
       "type": "object",
       "additionalProperties": false,
-      "required": ["issuer", "subject", "type"],
+      "required": [
+        "issuer",
+        "subject",
+        "type"
+      ],
       "properties": {
-        "issuer": { "type": "string", "minLength": 1 },
-        "subject": { "type": "string", "pattern": "^[^@\\s]+$" },
-        "type": { "enum": ["person", "agent"] }
+        "issuer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject": {
+          "type": "string",
+          "pattern": "^[^@＠﹫\\s]+(?![\\s\\S])"
+        },
+        "type": {
+          "enum": [
+            "person",
+            "agent"
+          ]
+        }
       }
     },
-    "writeLevel": { "enum": ["write", "admin", "owner"] }
+    "writeLevel": {
+      "enum": [
+        "write",
+        "admin",
+        "owner"
+      ]
+    }
   }
 }

@@ -24,6 +24,11 @@ CAUGHT_BY = {
     "off_deletes_grants": "four_modes_identical",
     "platform_down_breaks_content": "four_modes_identical",
     "email_in_responses": "documents_match_the_schemas",
+    "on_by_default": "routes_404_by_default",
+    "anyone_may_read": "grants_readable_only_by_principal_or_reader",
+    "reader_may_write": "reader_credential_read_only",
+    "personal_owner_bypass": "personal_kind_has_no_implied_grants",
+    "personal_implied_grants": "personal_kind_has_no_implied_grants",
 }
 
 

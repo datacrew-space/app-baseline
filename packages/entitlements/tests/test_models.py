@@ -1,10 +1,11 @@
 """The Pydantic models and the JSON Schemas describe the same documents and cannot drift apart."""
 
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from entitlements import models
-from entitlements.schemas import SCHEMA_NAMES, Example, bad_examples, good_examples, load_schema
+from entitlements.schemas import SCHEMA_NAMES, Example, bad_examples, good_examples, load_schema, validator_for
 from pydantic import BaseModel, ValidationError
 
 MODEL_FOR: dict[str, type[BaseModel]] = {
@@ -77,3 +78,71 @@ def test_models_are_frozen_and_hashable() -> None:
     assert grant in {grant}
     with pytest.raises(ValidationError):
         grant.level = "write"  # type: ignore[misc]
+
+
+def _patterns(schema: dict[str, Any]) -> set[str]:
+    found: set[str] = set()
+    for node in _walk(schema):
+        if "pattern" in node:
+            found.add(node["pattern"])
+    return found
+
+
+def _walk(node: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _walk(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _walk(item)
+
+
+def _expanded(name: str) -> dict[str, Any]:
+    return {"self": load_schema(name), "common": load_schema("common")}
+
+
+@pytest.mark.parametrize("name", sorted(MODEL_FOR))
+def test_every_model_pattern_is_a_schema_pattern(name: str) -> None:
+    assert _patterns(MODEL_FOR[name].model_json_schema()) <= _patterns(_expanded(name))
+
+
+@pytest.mark.parametrize(
+    "subject",
+    ["abc\n", "\nabc", "a b", "a@b", "a\uff20b", "a\ufe6bb", "", "tab\t"],
+)
+def test_schema_and_model_agree_on_bad_subjects(subject: str) -> None:
+    document = {"issuer": "i", "subject": subject, "type": "person"}
+    assert not validator_for("grants-response").is_valid(
+        {"grants": [{"principal": document, "kind": "k", "resource": "r", "level": "l"}], "revision": 0}
+    )
+    with pytest.raises(ValidationError):
+        models.Principal.model_validate(document)
+
+
+@pytest.mark.parametrize("kind_id", ["doc\n", "Doc", "1doc", "", "a b"])
+def test_schema_and_model_agree_on_bad_kind_ids(kind_id: str) -> None:
+    kind = {"id": kind_id, "label": "L", "principals": ["person"], "levels": ["read"]}
+    manifest = {"contract": "1", "app": "a", "revision": 0, "entry": {"mode": "app"}, "kinds": [kind]}
+    assert not validator_for("manifest").is_valid(manifest)
+    with pytest.raises(ValidationError):
+        models.Manifest.model_validate(manifest)
+
+
+def test_duplicate_kind_ids_are_rejected_by_both() -> None:
+    kind = {"id": "doc", "label": "L", "principals": ["person"], "levels": ["read"]}
+    manifest = {
+        "contract": "1",
+        "app": "a",
+        "revision": 0,
+        "entry": {"mode": "app"},
+        "kinds": [kind, {**kind, "label": "M"}],
+    }
+    assert not validator_for("manifest").is_valid(manifest)
+    with pytest.raises(ValidationError):
+        models.Manifest.model_validate(manifest)
+
+
+def test_schema_patterns_are_exactly_the_model_constants() -> None:
+    assert _patterns(load_schema("common")) == {models.SUBJECT_PATTERN}
+    assert _patterns(load_schema("manifest")) == {models.KIND_ID_PATTERN}

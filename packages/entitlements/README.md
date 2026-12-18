@@ -23,6 +23,8 @@ DELETE /entitlements/v1/grants        remove one grant (If-Match)
 - PUT and DELETE take a grant as the body. DELETE removes by principal, kind and resource. Agents are refused (403)
   and may only hold non-write levels. The app's own owner role decides who may edit; everything else is denied.
 - A manifest kind may set `personal: true`: no admin or owner bypass, only an explicit grant allows it.
+- Reading grants (`GET`) is for the principal themself, the owner, the platform audience and a read-only reader credential. A reader credential is refused on PUT and DELETE.
+- A `personal` kind has no owner or admin bypass: an owner with no explicit grant gets nothing, and `GET grants` lists no implied grant.
 - Entry modes are `app`, `signin` and `public`. Contract version is the string `"1"`.
 
 ## Contents

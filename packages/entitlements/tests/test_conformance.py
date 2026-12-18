@@ -20,6 +20,10 @@ def test_the_registry_covers_the_contract() -> None:
         "one_event_per_change",
         "four_modes_identical",
         "documents_match_the_schemas",
+        "routes_404_by_default",
+        "grants_readable_only_by_principal_or_reader",
+        "reader_credential_read_only",
+        "personal_kind_has_no_implied_grants",
     }
 
 

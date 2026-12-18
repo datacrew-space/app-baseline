@@ -8,7 +8,7 @@ from importlib.resources import files
 from importlib.resources.abc import Traversable
 from typing import Any
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError, validators
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
@@ -43,9 +43,25 @@ def _registry() -> Registry:
     return registry
 
 
+def _unique_by(validator: Any, field_name: str, instance: Any, schema: Any) -> Iterator[ValidationError]:
+    """`x-uniqueBy`: the items of an array of objects must not repeat the named property.
+
+    Draft 2020-12 has no keyword for this. Other validators ignore an unknown keyword, so the Pydantic model
+    (and each app's own manifest check) is what enforces it there.
+    """
+    if not validator.is_type(instance, "array"):
+        return
+    seen = [item[field_name] for item in instance if isinstance(item, dict) and field_name in item]
+    if len(set(seen)) != len(seen):
+        yield ValidationError(f"items must have a unique {field_name!r}")
+
+
+ContractValidator = validators.extend(Draft202012Validator, {"x-uniqueBy": _unique_by})
+
+
 def validator_for(name: str) -> Draft202012Validator:
     """A draft 2020-12 validator for the named schema, with the other contract schemas resolvable."""
-    return Draft202012Validator(load_schema(name), registry=_registry())
+    return ContractValidator(load_schema(name), registry=_registry())
 
 
 def _examples(verdict: str) -> list[Example]:
