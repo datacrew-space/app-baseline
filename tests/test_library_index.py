@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "docs" / "patterns" / "libraries.md"
-SHARED = re.compile(r"^(@datacrew-space/|crew-)")
+SHARED = re.compile(r"^(@datacrew-space/|crew-|app-baseline-|domain-state$)")
 PACKAGE_JSON_GROUPS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
 
 
@@ -26,8 +26,14 @@ def scaffold_libraries(scaffold: Path) -> set[str]:
     for path in scaffold.rglob("pyproject.toml"):
         if "node_modules" in path.parts:
             continue
-        project = tomllib.loads(path.read_text(encoding="utf-8")).get("project", {})
-        names.update(_python_name(req) for req in project.get("dependencies", []))
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        project = data.get("project", {})
+        requirements = list(project.get("dependencies", []))
+        for group in project.get("optional-dependencies", {}).values():
+            requirements.extend(group)
+        for group in data.get("dependency-groups", {}).values():
+            requirements.extend(req for req in group if isinstance(req, str))
+        names.update(_python_name(req) for req in requirements)
     return {name for name in names if SHARED.match(name)}
 
 
@@ -46,7 +52,12 @@ def test_every_scaffold_library_is_indexed() -> None:
 
 def test_a_library_missing_from_the_index_is_caught(tmp_path: Path) -> None:
     (tmp_path / "package.json").write_text('{"dependencies": {"@datacrew-space/not-indexed": "1.0.0"}}')
-    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["crew-unlisted>=1"]\n')
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "x"\ndependencies = ["crew-unlisted>=1"]\n'
+        '[project.optional-dependencies]\nextra = ["app-baseline-unlisted"]\n'
+        '[dependency-groups]\ndev = ["domain-state>=1", {include-group = "other"}]\n'
+    )
     found = scaffold_libraries(tmp_path)
-    assert found == {"@datacrew-space/not-indexed", "crew-unlisted"}
-    assert missing_from_index(found, INDEX.read_text(encoding="utf-8")) == ["@datacrew-space/not-indexed", "crew-unlisted"]
+    assert found == {"@datacrew-space/not-indexed", "crew-unlisted", "app-baseline-unlisted", "domain-state"}
+    index = INDEX.read_text(encoding="utf-8")
+    assert missing_from_index(found, index) == ["@datacrew-space/not-indexed", "app-baseline-unlisted", "crew-unlisted"]
