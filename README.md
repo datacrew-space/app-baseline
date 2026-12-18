@@ -12,7 +12,7 @@ Layout:
 | `scripts/`, `tests/` | Python 3.13 with uv: `ci_conformance.py` (does a checkout's CI match the scaffold), `instantiate_scaffold.py`, and their tests. |
 | `scaffold/` | Files an app repo copies. `scaffold/app/` holds the CI callers and, for the node variant, a runnable Next.js starter; see [docs/adopting-ci.md](docs/adopting-ci.md). |
 | `docs/` | How to adopt what the scaffolds give, and the house defaults in [docs/patterns/](docs/patterns/README.md). |
-| `packages/` | Installable code: `packages/design-tooling` (tokens to CSS, lint, propose, capture, compare), `packages/ui-kit` (token-only React components), and `packages/browser-checks` (named checks in a real browser). |
+| `packages/` | Installable code: `packages/design-tooling` (tokens to CSS, lint, propose, capture, compare), `packages/ui-kit` (token-only React components), `packages/browser-checks` (named checks in a real browser), and `packages/entitlements` (entitlement contract v1: schemas, models, authority conformance harness). |
 | `.github/workflows/` | This repo's own CI: callers of `datacrew-space/ci-workflows`, pinned to one commit, and a `ci-ok` gate. |
 
 ## Boundaries
