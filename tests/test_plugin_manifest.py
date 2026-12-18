@@ -20,3 +20,13 @@ def test_start_app_skill_is_where_the_plugin_loads_skills():
     assert "name: start-app" in head
     assert "disable-model-invocation" not in head
     assert "skills" not in json.loads(MANIFEST.read_text(encoding="utf-8"))
+
+
+def test_read_an_app_skill_names_its_inputs_and_steps():
+    skill = ROOT / "skills" / "read-an-app" / "SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    head = text.split("---")[1]
+    assert "name: read-an-app" in head
+    assert "disable-model-invocation" not in head
+    for needle in ("Base URL", "Credential", "/llms.txt", "/openapi.json", "/docs", "If `/llms.txt` is missing"):
+        assert needle in text, f"read-an-app is missing {needle}"

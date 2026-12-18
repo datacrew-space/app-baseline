@@ -14,7 +14,8 @@ Upstream skills keep improving. A copy goes stale, and an edit cannot be updated
 ## How to use it
 
 - Layout: this repository's `skills/` and `rules/` hold only what is specific to building apps this way. `skills/start-app/SKILL.md`
-  starts an app from one sentence and links the skills it uses; the plugin loads it from `skills/`.
+  starts an app from one sentence and links the skills it uses; the plugin loads it from `skills/`. `skills/read-an-app/SKILL.md` teaches an agent to learn a running app from its
+  own `/llms.txt`, `/openapi.json` and `/docs`, so no per-app skill is copied into a host repo.
 - `mattpocock-skills`: `setup-matt-pocock-skills` writes the issue tracker, triage labels and domain-doc layout
   once per repo. `grill-with-docs`, `to-spec`, `to-tickets`, `triage` and the setup skill are
   user-invoked only (`disable-model-invocation: true` in each `SKILL.md`), so an agent reads the installed
