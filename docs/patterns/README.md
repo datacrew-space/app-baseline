@@ -12,6 +12,7 @@ not do something yet, the file says so under "Gaps".
 | [app-docs.md](app-docs.md) | How does an agent learn to use a running app? |
 | [folder-structure.md](folder-structure.md) | Where does code go? |
 | [standalone-and-embeddable.md](standalone-and-embeddable.md) | Does the app run alone, and can a host mount it? |
+| [libraries.md](libraries.md) | Which helper libraries, and where are their skills? |
 | [skills.md](skills.md) | Which agent skills, and where do they live? |
 | [idea-to-delivery.md](idea-to-delivery.md) | How does an idea become merged code? |
 
