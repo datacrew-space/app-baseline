@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:app-baseline:entitlements:v1:grant",
+  "title": "One grant: a principal holds a level on a resource of a kind",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["principal", "kind", "resource", "level"],
+  "properties": {
+    "principal": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/principal" },
+    "kind": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/text" },
+    "resource": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/text" },
+    "level": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/text" }
+  },
+  "if": {
+    "required": ["principal"],
+    "properties": { "principal": { "required": ["type"], "properties": { "type": { "const": "agent" } } } }
+  },
+  "then": {
+    "properties": { "level": { "not": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/writeLevel" } } }
+  }
+}

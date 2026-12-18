@@ -1,0 +1,33 @@
+{
+  "contract": "1",
+  "app": "notes",
+  "revision": 1,
+  "entry": {
+    "mode": "signin"
+  },
+  "kinds": [
+    {
+      "id": "doc",
+      "label": "Document",
+      "principals": [
+        "person"
+      ],
+      "levels": [
+        "read",
+        "write"
+      ]
+    },
+    {
+      "id": "model",
+      "label": "Model",
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "levels": [
+        "use"
+      ],
+      "personal": true
+    }
+  ]
+}

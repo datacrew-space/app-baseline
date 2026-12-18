@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:app-baseline:entitlements:v1:grants-response",
+  "title": "GET and PUT/DELETE answer: the grants one principal holds, and that principal's revision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["grants", "revision"],
+  "properties": {
+    "grants": { "type": "array", "items": { "$ref": "urn:app-baseline:entitlements:v1:grant" } },
+    "revision": { "type": "integer", "minimum": 0 }
+  }
+}

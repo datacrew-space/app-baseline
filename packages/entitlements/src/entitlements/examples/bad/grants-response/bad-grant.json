@@ -1,0 +1,15 @@
+{
+  "grants": [
+    {
+      "principal": {
+        "issuer": "https://issuer.example.test",
+        "subject": "someone@example.test",
+        "type": "person"
+      },
+      "kind": "doc",
+      "resource": "doc-1",
+      "level": "read"
+    }
+  ],
+  "revision": 1
+}

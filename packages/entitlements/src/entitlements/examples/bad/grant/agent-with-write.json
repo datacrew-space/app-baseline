@@ -1,0 +1,10 @@
+{
+  "principal": {
+    "issuer": "https://issuer.example.test",
+    "subject": "svc-1",
+    "type": "agent"
+  },
+  "kind": "doc",
+  "resource": "doc-1",
+  "level": "write"
+}

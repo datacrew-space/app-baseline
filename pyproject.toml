@@ -11,6 +11,8 @@ dependencies = [
 [dependency-groups]
 dev = [
   "pytest>=8",
+  "pydantic>=2", # packages/entitlements
+  "jsonschema>=4.18", # packages/entitlements
   "ruff==0.17.8", # keep equal to the ruff-pre-commit rev in .pre-commit-config.yaml
 ]
 
@@ -18,5 +20,5 @@ dev = [
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["scripts"]
+testpaths = ["tests", "packages/entitlements/tests"]
+pythonpath = ["scripts", "packages/entitlements/src"]

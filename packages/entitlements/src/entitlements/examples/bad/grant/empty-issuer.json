@@ -1,0 +1,10 @@
+{
+  "principal": {
+    "issuer": "",
+    "subject": "u-1",
+    "type": "person"
+  },
+  "kind": "doc",
+  "resource": "doc-1",
+  "level": "read"
+}

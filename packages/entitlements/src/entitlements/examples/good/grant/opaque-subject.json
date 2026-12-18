@@ -1,0 +1,10 @@
+{
+  "principal": {
+    "issuer": "https://issuer.example.test",
+    "subject": "auth0|abc-123",
+    "type": "person"
+  },
+  "kind": "doc",
+  "resource": "doc-1",
+  "level": "read"
+}

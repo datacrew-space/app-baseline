@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:app-baseline:entitlements:v1:manifest",
+  "title": "What can be granted here",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "app", "revision", "entry", "kinds"],
+  "properties": {
+    "contract": { "const": "1" },
+    "app": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/text" },
+    "revision": { "type": "integer", "minimum": 0 },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": { "mode": { "enum": ["app", "signin", "public"] } }
+    },
+    "kinds": {
+      "type": "array",
+      "minItems": 1,
+      "x-uniqueBy": "id",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "principals", "levels"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*(?![\\s\\S])" },
+          "label": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/text" },
+          "principals": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "enum": ["person", "agent"] }
+          },
+          "levels": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/text" }
+          },
+          "personal": { "type": "boolean" }
+        },
+        "if": {
+          "required": ["principals"],
+          "properties": { "principals": { "contains": { "const": "agent" } } }
+        },
+        "then": {
+          "properties": {
+            "levels": { "items": { "not": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/writeLevel" } } }
+          }
+        }
+      }
+    }
+  }
+}
