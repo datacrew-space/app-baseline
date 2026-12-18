@@ -111,3 +111,54 @@ the knowledge service that issues delegated tokens, and against `crew-auth` at i
 - **Agent users**: where they are created and listed is still not decided here. It is part of the issuer change.
 
 Landed: docs only. No code in this repository changes.
+
+## Addendum (2026-12-18, attribution)
+
+States the per-action attribution rule that the Decision and the first addendum leave implicit. The Decision and the
+first addendum stand; this adds to them and does not change how a token is verified. Status stays Proposed.
+
+### Decided
+
+1. **Attribution is per action, not per token.** What an action is attributed to depends on why it happened, not on
+   which credential happened to carry it.
+2. **A person triggers it or is in the loop: the agent acts on behalf of that person, and both are named.** That
+   covers the person's own query, the sources retrieved to answer it, and accepting, refuting or adjusting a
+   conclusion.
+3. **The app does it on its own: the agent acts on behalf of nobody, and no person is named as responsible.** That
+   covers built-in workflow the person did not ask for, such as automatic summarization, knowledge extraction and the
+   initial pass that draws conclusions.
+4. **Every action carries a session.** A session is the unit of work the action belongs to, such as a hunt or a run.
+   It is mandatory and is recorded on the action itself, not only in traces, so the session can be replayed and each
+   step traced to who was responsible for it.
+5. **Ownership is separate from responsibility.** The owner of a record comes from its container, the scope a person
+   owns (for example their hunt), not from the actor. Automated output inside a person's hunt is owned by that person
+   while the agent is the responsible actor. An agent acting entirely independently, outside any person's scope, owns
+   what it creates.
+6. **Which credential.** A person-triggered action uses the delegated token (first addendum). An automated action uses
+   the agent's own credential plus the session id.
+7. **Libraries implement it; apps conform.** The shared library carries the actor, the on-behalf-of person, and the
+   session, and apps do not re-implement the rule.
+
+### Worked example
+
+A person starts a research hunt and asks the agent to find sources on a topic. The session is that hunt.
+
+| Step | Actor | On behalf of | Owner of the record | Credential |
+|---|---|---|---|---|
+| The person's query, and each source retrieved for it | agent | the person | the person (their hunt) | delegated token |
+| Automatic summary and knowledge extraction of a retrieved source | agent | nobody | the person (their hunt) | agent's own credential + session id |
+| The initial conclusions pass | agent | nobody | the person (their hunt) | agent's own credential + session id |
+| The person accepts, refutes or adjusts a conclusion | agent | the person | the person (their hunt) | delegated token |
+| The agent runs a scheduled job outside any person's hunt | agent | nobody | the agent | agent's own credential + session id |
+
+Every row carries the hunt's session id. Replaying the session lists each step and who was responsible for it. The
+initial conclusion and the person's later adjustment are separate actions with different attribution.
+
+### Needs a change (not decided to exist yet)
+
+- Libraries that issue and verify tokens need to carry an on-behalf-of person (possibly empty) and a session id beside
+  the actor. Not tracked here yet; the verification client already tracked in the first addendum is the natural place.
+- Apps' stored actions need a session field and an on-behalf-of field that can be empty. `docs/patterns/auth.md`
+  records the rule until the library ships.
+
+Landed: docs only. No code in this repository changes.

@@ -68,6 +68,23 @@ How an app reads both identities:
 The code that owns this is [`crew-auth`](https://github.com/datacrew-space/crew-auth#readme) (see
 [libraries.md](libraries.md)). Its delegated-token client does not exist yet; see Gaps.
 
+## Attribution per action
+
+Attribution is per action, not per token (ADR 0001,
+[attribution addendum](../adr/0001-agents-have-their-own-identity-and-act-on-behalf-with-both-named.md#addendum-2026-12-18-attribution)).
+
+| The action | Actor | On behalf of | Credential |
+|---|---|---|---|
+| A person triggers it or is in the loop (their query, sources retrieved for it, accepting, refuting or adjusting a conclusion) | the agent | the person | delegated token |
+| The app does it on its own (automatic summarization, knowledge extraction, the initial conclusions pass) | the agent | nobody | the agent's own credential + session id |
+
+- **Every action carries a session**, the unit of work it belongs to (a hunt, a run). It is mandatory and stored on
+  the action itself, not only in traces, so the session can be replayed and each step traced to who was responsible.
+- **Owner is not actor.** The owner of a record comes from its container (the scope a person owns), so automated
+  output inside a person's hunt is owned by that person while the agent is the responsible actor. An agent working
+  entirely outside any person's scope owns what it creates.
+- **Libraries implement it, apps conform.** Do not re-implement the rule in an app.
+
 ## When to depart
 
 Another sign-in provider, or keying on email, needs an ADR in the app's repo. Email as the key is not
