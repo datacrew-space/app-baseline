@@ -41,8 +41,8 @@ calls an app, whose identity does the app see, and what does the app record?
 
 ## What exists (checked 2026-12-18)
 
-- `crew-auth` defines one token type, `credential` (`src/crew_auth/claims.py`). It has no agent-kit helper and no
-  delegated-token exchange.
+- `crew-auth` verifies two token shapes, a `dc_` `credential` and an `access_token` (`src/crew_auth/verify.py`). It has
+  no agent-kit helper and no delegated-token exchange.
 - One service already implements a delegated-token exchange: it accepts several subject types and issues a distinct
   token class that acts for the user. No shared library owns it yet.
 - One site service can mint a token on behalf of another user, with a signed `minted_by` claim and a bounded lifetime,
