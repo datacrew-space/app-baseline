@@ -32,12 +32,13 @@ are recorded separately.
 | A person drives the app | The person's own token, forwarded | The person | none |
 | An agent acts for a person | A delegated token | The person | The agent |
 | An agent works alone | The agent's own credential | The agent outside any person's scope; the scope's person inside one | The agent (whoami `user_id`), on behalf of nobody |
-| The app starts work itself | The app's own credential | The app | none |
+| The app starts work itself, no agent involved | The app's own credential | The app | none |
 
 - **Forward the caller's token.** When a person drives the app, pass their token on to every service the app calls.
   The service that owns the data authorizes once, at that service. Do not add per-app write checks, and do not
   swap in the app's own credential to "make it work".
-- **The app's own credential is only for work the app starts itself** (a schedule, a webhook, a startup task).
+- **The app's own credential is only for work the app starts itself with no agent involved** (a schedule, a webhook,
+  a startup task). When an agent does that work, it uses the agent's own credential plus a session id.
   It is never used to do something a person asked for.
 - **An agent never holds a credential minted under a person's id.** Each agent is a user with its own credential
   (ADR 0001, rule 1).
@@ -76,7 +77,7 @@ Attribution is per action, not per token (ADR 0001,
 | The action | Actor | On behalf of | Credential |
 |---|---|---|---|
 | A person triggers it or is in the loop (their query, sources retrieved for it, accepting, refuting or adjusting a conclusion) | the agent | the person | delegated token |
-| The app does it on its own (automatic summarization, knowledge extraction, the initial conclusions pass) | the agent | nobody | the agent's own credential + session id |
+| An agent does it on its own, inside the app (automatic summarization, knowledge extraction, the initial conclusions pass) | the agent | nobody | the agent's own credential + session id |
 
 - **Every action carries a session**, the unit of work it belongs to (a hunt, a run). It is mandatory and stored on
   the action itself, not only in traces, so the session can be replayed and each step traced to who was responsible.

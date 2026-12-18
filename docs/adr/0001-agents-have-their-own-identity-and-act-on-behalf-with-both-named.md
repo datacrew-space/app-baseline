@@ -115,7 +115,7 @@ Landed: docs only. No code in this repository changes.
 ## Addendum (2026-12-18, attribution)
 
 States the per-action attribution rule that the Decision and the first addendum leave implicit. The Decision and the
-first addendum stand; this adds to them and does not change how a token is verified. Status stays Proposed.
+first addendum stand, except where narrowed by the later addendum below (point 5); this adds to them and does not change how a token is verified. Status stays Proposed.
 
 ### Decided
 
