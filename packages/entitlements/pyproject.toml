@@ -1,7 +1,7 @@
 [project]
 name = "app-baseline-entitlements"
 version = "0.1.0"
-description = "Entitlement contract v1: JSON Schemas, Pydantic models and the authority conformance harness."
+description = "Entitlement contract v1: JSON Schemas, Pydantic models and the authority conformance harness, and the reader client with its conformance harness."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -9,6 +9,7 @@ requires-python = ">=3.13"
 dependencies = [
   "pydantic>=2",
   "jsonschema>=4.18",
+  "httpx>=0.27",
 ]
 
 [build-system]

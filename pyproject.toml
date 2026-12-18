@@ -13,6 +13,7 @@ dev = [
   "pytest>=8",
   "pydantic>=2", # packages/entitlements
   "jsonschema>=4.18", # packages/entitlements
+  "httpx>=0.27", # packages/entitlements reader
   "ruff==0.17.8", # keep equal to the ruff-pre-commit rev in .pre-commit-config.yaml
 ]
 
