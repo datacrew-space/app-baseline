@@ -22,6 +22,11 @@ refuses an access token whose `sub` is blank or an email unless the issuer entry
 - `TokenInvalidError` is an ordinary 401; `TrustStoreUnavailableError` means the key set could not be fetched.
 - Install from Git until a release index is announced (README, "Install").
 
+## Agents
+
+An agent is a user with its own credential, and work done for a person names both. See
+[ADR 0001](../adr/0001-agents-have-their-own-identity-and-act-on-behalf-with-both-named.md).
+
 ## When to depart
 
 Another sign-in provider, or keying on email, needs an ADR in the app's repo. Email as the key is not
