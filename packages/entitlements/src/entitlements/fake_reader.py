@@ -6,12 +6,12 @@ mock transport and the clock is a counter the checks move.
 """
 
 import asyncio
-import logging
+from typing import Any
 
 import httpx
 
 from entitlements.models import Grant, GrantsResponse, Principal
-from entitlements.reader import GRANTS_PATH, Decision, EntitlementReader, Reason
+from entitlements.reader import GRANTS_PATH, CacheEntry, Decision, EntitlementReader, Reason
 from entitlements.reader_conformance import AuthorityState, SentRequest
 
 FLAWS = frozenset(
@@ -26,11 +26,22 @@ FLAWS = frozenset(
         "caches_too_long",
         "email_on_the_wire",
         "logs_the_email",
+        "email_in_header",
+        "email_in_body",
+        "ignores_response_principal",
+        "ignores_principal_type",
+        "no_deadline",
+        "deadline_too_long",
+        "denies_everything",
+        "ignores_resource",
+        "cache_never_expires",
     }
 )
 
 ISSUER = "https://issuer.example.test"
 KIND = "model"
+DEADLINE = 0.05  # test scale: the slow state answers well after this
+SLOW_SECONDS = 0.5
 CREDENTIAL = "read-only-credential"
 
 
@@ -41,8 +52,8 @@ class _Reader(EntitlementReader):
 
 
 class _CachesErrors(_Reader):
-    def _remember(self, key, decision: Decision) -> None:
-        self._cache[key] = (self._clock() + self.cache_seconds, decision)
+    def _remember(self, key, decision: Decision, started_at: float) -> None:
+        self._cache[key] = CacheEntry(started_at, started_at + self.cache_seconds, decision)
 
 
 class _FailsOpenOnTimeout(_Reader):
@@ -95,8 +106,73 @@ class _EmailOnTheWire(_Reader):
 
 class _LogsTheEmail(_Reader):
     async def _ask(self, principal: Principal, kind: str, resource: str, personal: bool) -> Decision:
-        logging.getLogger("entitlements.reader").info("checking %s", self.email)
+        if self._log is not None:
+            await self._log.warning("checking", who=self.email)
         return await super()._ask(principal, kind, resource, personal)
+
+
+class _EmailInHeader(_Reader):
+    async def _send(self, principal: Principal) -> httpx.Response:
+        params = {"issuer": principal.issuer, "subject": principal.subject}
+        return await self._client.get(GRANTS_PATH, params=params, headers={"X-User-Email": self.email or ""})
+
+
+class _EmailInBody(_Reader):
+    async def _send(self, principal: Principal) -> httpx.Response:
+        params = {"issuer": principal.issuer, "subject": principal.subject}
+        return await self._client.request("GET", GRANTS_PATH, params=params, content=(self.email or "").encode())
+
+
+class _IgnoresResponsePrincipal(_Reader):
+    def _match(self, body: GrantsResponse, principal: Principal, kind: str, resource: str) -> Grant | None:
+        for grant in body.grants:
+            if grant.kind == kind and grant.resource == resource:
+                return grant
+        return None
+
+
+class _IgnoresPrincipalType(_Reader):
+    def _match(self, body: GrantsResponse, principal: Principal, kind: str, resource: str) -> Grant | None:
+        for grant in body.grants:
+            same = grant.principal.issuer == principal.issuer and grant.principal.subject == principal.subject
+            if same and grant.kind == kind and grant.resource == resource:
+                return grant
+        return None
+
+
+class _NoDeadline(_Reader):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.deadline = None  # type: ignore[assignment]
+        self._client.timeout = httpx.Timeout(None)
+
+
+class _DeadlineTooLong(_Reader):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.deadline = 30.0
+
+
+class _DeniesEverything(_Reader):
+    def _match(self, body: GrantsResponse, principal: Principal, kind: str, resource: str) -> Grant | None:
+        return None
+
+
+class _IgnoresResource(_Reader):
+    def _match(self, body: GrantsResponse, principal: Principal, kind: str, resource: str) -> Grant | None:
+        for grant in body.grants:
+            if grant.principal.subject == principal.subject and grant.kind == kind:
+                return grant
+        return None
+
+
+class _CacheNeverExpires(_Reader):
+    def _cached(self, key):
+        entry = self._cache.get(key)
+        if entry is None:
+            return None
+        decision = entry.decision
+        return Decision(decision.allowed, decision.reason, decision.level, cached=True, personal=decision.personal)
 
 
 _READERS: dict[str, type[_Reader]] = {
@@ -110,23 +186,31 @@ _READERS: dict[str, type[_Reader]] = {
     "caches_too_long": _CachesTooLong,
     "email_on_the_wire": _EmailOnTheWire,
     "logs_the_email": _LogsTheEmail,
+    "email_in_header": _EmailInHeader,
+    "email_in_body": _EmailInBody,
+    "ignores_response_principal": _IgnoresResponsePrincipal,
+    "ignores_principal_type": _IgnoresPrincipalType,
+    "no_deadline": _NoDeadline,
+    "deadline_too_long": _DeadlineTooLong,
+    "denies_everything": _DeniesEverything,
+    "ignores_resource": _IgnoresResource,
+    "cache_never_expires": _CacheNeverExpires,
 }
 
 
-class _ListHandler(logging.Handler):
+class _ListLog:
     def __init__(self) -> None:
-        super().__init__(logging.DEBUG)
         self.lines: list[str] = []
 
-    def emit(self, record: logging.LogRecord) -> None:
-        self.lines.append(record.getMessage())
+    async def warning(self, message: str, **fields: Any) -> None:
+        self.lines.append(f"{message} {fields}")
 
 
 class ReferenceReaderAdapter:
     issuer = ISSUER
     kind = KIND
-    resource = "sonnet"
-    other_resource = "opus"
+    resource = "alpha"
+    other_resource = "beta"
 
     def __init__(self, flaw: str | None = None) -> None:
         if flaw is not None and flaw not in FLAWS:
@@ -137,21 +221,20 @@ class ReferenceReaderAdapter:
         self._emails: dict[str, str] = {}
         self._now = 1000.0
         self._loop = asyncio.Runner()
-        self._handler = _ListHandler()
-        self._logger = logging.getLogger("entitlements")
-        self._logger.addHandler(self._handler)
-        self._previous_level = self._logger.level
-        self._logger.setLevel(logging.DEBUG)
+        self._log = _ListLog()
         self._reader = _READERS.get(flaw or "", _Reader)(
             "https://authority.example.test",
             credential=CREDENTIAL,
             transport=httpx.MockTransport(self._handle),
             clock=lambda: self._now,
             personal_kinds={KIND},
+            deadline=DEADLINE,
+            log=self._log,
         )
 
-    def _handle(self, request: httpx.Request) -> httpx.Response:
-        self._sent.append(SentRequest(request.method, str(request.url)))
+    async def _handle(self, request: httpx.Request) -> httpx.Response:
+        headers = {name: value for name, value in request.headers.items()}
+        self._sent.append(SentRequest(request.method, str(request.url), headers, request.content.decode()))
         if self._state == "unreachable":
             raise httpx.ConnectError("authority unreachable")
         if self._state == "timeout":
@@ -160,13 +243,18 @@ class ReferenceReaderAdapter:
             return httpx.Response(503)
         if self._state == "garbage":
             return httpx.Response(200, content=b"<html>not the contract</html>")
+        if self._state == "slow":
+            await asyncio.sleep(SLOW_SECONDS)
         if request.method != "GET" or request.url.path != GRANTS_PATH:
             return httpx.Response(405)
         issuer = request.url.params["issuer"]
         subject = request.url.params["subject"]
+        who = {"foreign_principal": ("someone-else", "person"), "agent_principal": (subject, "agent")}.get(
+            self._state, (subject, "person")
+        )
         grants = [
             {
-                "principal": {"issuer": i, "subject": s, "type": "person"},
+                "principal": {"issuer": i, "subject": who[0], "type": who[1]},
                 "kind": k,
                 "resource": r,
                 "level": level,
@@ -178,6 +266,10 @@ class ReferenceReaderAdapter:
 
     def _levels(self) -> dict[tuple[str, str, str, str], str]:
         return {key[:4]: key[4] for key in sorted(self._grants)}
+
+    @property
+    def deadline(self) -> float | None:
+        return self._reader.deadline
 
     def decide(self, user_id: str, kind: str, resource: str) -> Decision:
         self._reader.email = self._emails.get(user_id)
@@ -202,12 +294,8 @@ class ReferenceReaderAdapter:
         return list(self._sent)
 
     def log_lines(self) -> list[str]:
-        return list(self._handler.lines)
+        return list(self._log.lines)
 
     def close(self) -> None:
         self._loop.run(self._reader.aclose())
         self._loop.close()
-        self._logger.removeHandler(self._handler)
-        self._logger.setLevel(self._previous_level)
-
-

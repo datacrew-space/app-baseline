@@ -66,15 +66,19 @@ reader = EntitlementReader(
     "https://authority.example.test",
     credential=read_only_credential,  # fetched from your secret store, never logged
     personal_kinds={"model"},         # manifest kinds marked personal
+    log=project_logger,               # optional: anything with `async warning(message, **fields)`, e.g. CrewLogger
 )
-decision = await reader.decide(issuer, user_id, "model", "large")  # issuer and user id from the verified token
+decision = await reader.decide(issuer, user_id, "model", "alpha")  # issuer and user id from the verified token
 if not decision.allowed:
     ...  # decision.reason is granted, no_grant, authority_error, timeout or bad_response
 ```
 
 - It sends the issuer and user id only. A user id that looks like an email raises `InvalidPrincipalError`; the email
   is in no request, cache key or log line.
-- It allows only on an explicit grant for that principal, that kind and that resource in a 200, valid response.
+- The authority URL must be https (plain http only on loopback). The deadline is at most 3 s. The cache holds at most
+  `max_entries` answers. Concurrent calls for one key share one request, and an answer expires from when its request
+  started.
+- It allows only on an explicit grant for that person (a grant to an agent never counts), that kind and that resource in a 200, valid response.
   Everything else is a deny with a named reason; it never raises for what the authority does. Default deadline 3 s.
 - A definite answer (granted or no grant) is cached up to 60 s (the hard cap), per issuer, user id, kind and
   resource. An error or timeout is never cached. Inject `clock` and `transport` in tests.

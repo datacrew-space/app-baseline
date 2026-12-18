@@ -22,6 +22,15 @@ CAUGHT_BY = {
     "caches_too_long": "cache_never_outlives_sixty_seconds",
     "email_on_the_wire": "changed_email_changes_nothing",
     "logs_the_email": "changed_email_changes_nothing",
+    "email_in_header": "changed_email_changes_nothing",
+    "email_in_body": "changed_email_changes_nothing",
+    "ignores_response_principal": "response_for_another_principal_denied",
+    "ignores_principal_type": "response_for_another_principal_denied",
+    "no_deadline": "slow_authority_denied_at_the_deadline",
+    "deadline_too_long": "slow_authority_denied_at_the_deadline",
+    "denies_everything": "holder_is_allowed",
+    "ignores_resource": "holder_of_a_different_resource_denied",
+    "cache_never_expires": "revoked_grant_denied_after_cache_expiry",
 }
 
 
@@ -37,6 +46,8 @@ def test_the_registry_covers_the_rules() -> None:
         "errors_not_cached",
         "cache_never_outlives_sixty_seconds",
         "reader_only_reads",
+        "response_for_another_principal_denied",
+        "slow_authority_denied_at_the_deadline",
     }
 
 
@@ -52,7 +63,7 @@ def test_run_reports_every_check_as_passed() -> None:
 
 def test_every_flaw_is_mapped() -> None:
     assert set(CAUGHT_BY) == set(FLAWS)
-    assert set(CAUGHT_BY.values()) <= set(READER_CHECKS)
+    assert set(CAUGHT_BY.values()) == set(READER_CHECKS)
 
 
 @pytest.mark.parametrize("flaw", sorted(CAUGHT_BY))

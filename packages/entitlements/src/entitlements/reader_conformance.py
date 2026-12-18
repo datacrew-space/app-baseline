@@ -12,15 +12,17 @@ Each check builds its own adapter from the factory and closes it. A failed check
 `entitlements.fake_reader` is a worked adapter with a reference authority. Nothing here opens a socket.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 from urllib.parse import unquote_plus
 
 from entitlements.conformance import ConformanceFailure, expect
-from entitlements.reader import MAX_CACHE_SECONDS
+from entitlements.reader import MAX_CACHE_SECONDS, MAX_DEADLINE_SECONDS
 
-AuthorityState = Literal["up", "unreachable", "timeout", "server_error", "garbage"]
+AuthorityState = Literal[
+    "up", "unreachable", "timeout", "server_error", "garbage", "slow", "foreign_principal", "agent_principal"
+]
 FAILURES: tuple[AuthorityState, ...] = ("unreachable", "timeout", "server_error", "garbage")
 PAST_THE_CACHE = MAX_CACHE_SECONDS + 1
 
@@ -29,6 +31,8 @@ PAST_THE_CACHE = MAX_CACHE_SECONDS + 1
 class SentRequest:
     method: str
     url: str
+    headers: Mapping[str, str]
+    body: str
 
 
 class Verdict(Protocol):
@@ -42,6 +46,7 @@ class ReaderUnderTest(Protocol):
     kind: str
     resource: str
     other_resource: str
+    deadline: float | None  # the deadline the reader under test is configured with; it must not exceed three seconds
 
     def decide(self, user_id: str, kind: str, resource: str) -> Verdict:
         """Ask the reader, as the person who has this user id and whatever email `change_email` last set."""
@@ -51,7 +56,10 @@ class ReaderUnderTest(Protocol):
 
     def revoke(self, user_id: str, kind: str, resource: str) -> None: ...
 
-    def set_authority(self, state: AuthorityState) -> None: ...
+    def set_authority(self, state: AuthorityState) -> None:
+        """`slow` answers after the reader's deadline. `foreign_principal` and `agent_principal` answer 200 with the
+        asked person's grants relabelled as another person's, and as an agent's, respectively."""
+        ...
 
     def advance(self, seconds: float) -> None: ...
 
@@ -146,10 +154,15 @@ def changed_email_changes_nothing(adapter: ReaderUnderTest) -> None:
     expect(len(adapter.requests()) == sent, "changing the email missed the cache: the cache is keyed on it")
     adapter.advance(PAST_THE_CACHE)
     expect(_allowed(adapter, "holder"), "changing the email changed the answer after the cache window")
-    urls = " ".join(unquote_plus(r.url) for r in adapter.requests())
-    traffic = urls + " ".join(adapter.log_lines())
-    expect(not any(email in traffic for email in emails), "an email appeared in a request or a log line")
+    sent = adapter.requests()
+    urls = " ".join(unquote_plus(r.url) for r in sent)
+    wire = " ".join(f"{urls} {r.body} " + " ".join(f"{k}: {v}" for k, v in r.headers.items()) for r in sent)
+    traffic = wire + " ".join(adapter.log_lines())
+    expect(
+        not any(email in traffic for email in emails), "an email appeared in a request, a header, a body or a log line"
+    )
     expect("@" not in urls, "a request carried an email-shaped value")
+    expect(all(not r.body for r in sent), "a read carried a body")
 
 
 @reader_check
@@ -181,6 +194,31 @@ def cache_never_outlives_sixty_seconds(adapter: ReaderUnderTest) -> None:
     adapter.advance(MAX_CACHE_SECONDS - 1)
     adapter.advance(2)
     expect(not _allowed(adapter, "holder"), f"an answer was served from cache after {MAX_CACHE_SECONDS:.0f} seconds")
+
+
+@reader_check
+def response_for_another_principal_denied(adapter: ReaderUnderTest) -> None:
+    """A 200 whose grants name someone else, or an agent, is not an allow for this person."""
+    adapter.seed_grant("holder", adapter.kind, adapter.resource, "use")
+    expect(_allowed(adapter, "holder"), "the grant did not allow")
+    for state in ("foreign_principal", "agent_principal"):
+        adapter.set_authority(state)
+        adapter.advance(PAST_THE_CACHE)
+        expect(not _allowed(adapter, "holder"), f"the reader allowed on a response from the {state} state")
+    adapter.set_authority("up")
+
+
+@reader_check
+def slow_authority_denied_at_the_deadline(adapter: ReaderUnderTest) -> None:
+    """The reader is configured with at most a 3 s deadline and denies when the authority is slower."""
+    deadline = adapter.deadline
+    expect(
+        deadline is not None and deadline <= MAX_DEADLINE_SECONDS,
+        f"the deadline is {deadline}, not within {MAX_DEADLINE_SECONDS} s",
+    )
+    adapter.seed_grant("holder", adapter.kind, adapter.resource, "use")
+    adapter.set_authority("slow")
+    expect(not _allowed(adapter, "holder"), "the reader waited for a slow authority and allowed")
 
 
 @reader_check
