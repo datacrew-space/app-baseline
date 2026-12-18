@@ -9,6 +9,7 @@ not do something yet, the file says so under "Gaps".
 | [stack.md](stack.md) | Which front end, which Python? |
 | [auth.md](auth.md) | Who is the user, and what may they do? |
 | [logging.md](logging.md) | How does an app log, and how are secrets kept out? |
+| [app-docs.md](app-docs.md) | How does an agent learn to use a running app? |
 | [folder-structure.md](folder-structure.md) | Where does code go? |
 | [standalone-and-embeddable.md](standalone-and-embeddable.md) | Does the app run alone, and can a host mount it? |
 | [skills.md](skills.md) | Which agent skills, and where do they live? |
