@@ -107,7 +107,7 @@ the knowledge service that issues delegated tokens, and against `crew-auth` at i
 - **The issuer**: today `actor` is a free string the caller supplies at exchange. Rules 1 and 4 need the issuer to
   require that `actor` is a registered agent user and that the person delegated to it before it mints. Until then a
   delegated token proves who the issuer was told, not that the person consented (see point 7). Tracked in
-  [mdrag#3275](https://github.com/jaewilson07/mdrag/issues/3275).
+  [app-baseline#109](https://github.com/datacrew-space/app-baseline/issues/109), which links to the issuer's repository.
 - **Agent users**: where they are created and listed is still not decided here. It is part of the issuer change.
 
 Landed: docs only. No code in this repository changes.

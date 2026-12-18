@@ -80,7 +80,7 @@ accepted as a departure.
   [crew-auth#21](https://github.com/datacrew-space/crew-auth/issues/21)). Until it ships, an app that needs it
   writes a thin call to the issuer's whoami, and replaces it with the library when released.
 - The issuer does not yet check that `actor` is a registered agent user the person delegated to (ADR 0001 addendum),
-  tracked in [mdrag#3275](https://github.com/jaewilson07/mdrag/issues/3275). Until then, record the person's consent yourself.
+  tracked in [app-baseline#109](https://github.com/datacrew-space/app-baseline/issues/109), which links to the issuer's repository. Until then, record the person's consent yourself.
 - The scaffold does not use `crew-auth` yet.
 - `crew-auth` is Python only. There is no Next.js client in the package, so a Next.js front end gets its
   token from the sign-in flow and sends it to a Python service that verifies it. Verifying inside Next.js is
