@@ -1,6 +1,6 @@
 # 0001: Agents have their own identity, and acting for a person names both
 
-Status: Accepted (2026-12-18); verification mechanism decided in the addendum below
+Status: Proposed (2026-12-18)
 
 ## Question
 
@@ -89,8 +89,14 @@ the knowledge service that issues delegated tokens, and against `crew-auth` at i
    agent or the app, no actor.
 6. **The verification client belongs in `crew-auth`**, beside `verify_datacrew_token`, so no app writes its own. It
    returns one result carrying owner id, actor and run id.
-7. **Interim rule retired.** The "send the agent's own credential and the person's id as a recorded field" rule above
-   is replaced by points 1 to 6.
+7. **Interim rule narrowed, not retired.** The "send the agent's own credential and the person's id as a recorded
+   field" rule above is replaced by points 1 to 6 for how identity is carried. Its consent requirement stays in force:
+   until the issuer enforces that `actor` is a registered agent user the person delegated to, the delegating person's
+   consent must be recorded before an agent acts for them, and the app refuses to act without it. Decision rule 4 is
+   unenforced by the issuer until then.
+8. **Refuse a `user_id` that is empty or looks like an email.** The issuer returns `user.id or user.email`, so the
+   record key can fall back to an email when no identity id resolves. An app refuses such a result instead of keying
+   data on it.
 
 ### Needs a change (not decided to exist yet)
 
@@ -100,7 +106,8 @@ the knowledge service that issues delegated tokens, and against `crew-auth` at i
   "Gaps" until it is released.
 - **The issuer**: today `actor` is a free string the caller supplies at exchange. Rules 1 and 4 need the issuer to
   require that `actor` is a registered agent user and that the person delegated to it before it mints. Until then a
-  delegated token proves who the issuer was told, not that the person consented.
+  delegated token proves who the issuer was told, not that the person consented (see point 7). Tracked in
+  [mdrag#3275](https://github.com/jaewilson07/mdrag/issues/3275).
 - **Agent users**: where they are created and listed is still not decided here. It is part of the issuer change.
 
 Landed: docs only. No code in this repository changes.

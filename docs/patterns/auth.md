@@ -60,6 +60,9 @@ How an app reads both identities:
    (`actor`) and the run (`agent_run_id`).
 3. Use `user_id` as the owner and key data on `(issuer, user_id)`. Never use an email.
 4. Refuse the call if you expect a delegation and `actor` is empty.
+   Refuse a `user_id` that is empty or looks like an email: the issuer returns `user.id or user.email`, so it can
+   fall back to an email. Never key data on it.
+   Until the issuer checks consent (see Gaps), record the delegating person's consent before an agent acts for them.
 5. On every write made under a delegation, store the owner and the actor.
 
 The code that owns this is [`crew-auth`](https://github.com/datacrew-space/crew-auth#readme) (see
@@ -76,7 +79,8 @@ accepted as a departure.
   [crew-auth#32](https://github.com/datacrew-space/crew-auth/issues/32) (extends
   [crew-auth#21](https://github.com/datacrew-space/crew-auth/issues/21)). Until it ships, an app that needs it
   writes a thin call to the issuer's whoami, and replaces it with the library when released.
-- The issuer does not yet check that `actor` is a registered agent user the person delegated to (ADR 0001 addendum).
+- The issuer does not yet check that `actor` is a registered agent user the person delegated to (ADR 0001 addendum),
+  tracked in [mdrag#3275](https://github.com/jaewilson07/mdrag/issues/3275). Until then, record the person's consent yourself.
 - The scaffold does not use `crew-auth` yet.
 - `crew-auth` is Python only. There is no Next.js client in the package, so a Next.js front end gets its
   token from the sign-in flow and sends it to a Python service that verifies it. Verifying inside Next.js is
