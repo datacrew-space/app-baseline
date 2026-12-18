@@ -151,7 +151,7 @@ A person starts a research hunt and asks the agent to find sources on a topic. T
 | The person accepts, refutes or adjusts a conclusion | agent | the person | the person (their hunt) | delegated token |
 | The agent runs a scheduled job outside any person's hunt | agent | nobody | the agent | agent's own credential + session id |
 
-Every row carries the hunt's session id. Replaying the session lists each step and who was responsible for it. The
+Every row except the scheduled job carries the hunt's session id; the scheduled job's session is the job run. Replaying the session lists each step and who was responsible for it. The
 initial conclusion and the person's later adjustment are separate actions with different attribution.
 
 ### Needs a change (not decided to exist yet)
@@ -160,5 +160,24 @@ initial conclusion and the person's later adjustment are separate actions with d
   the actor. Not tracked here yet; the verification client already tracked in the first addendum is the natural place.
 - Apps' stored actions need a session field and an on-behalf-of field that can be empty. `docs/patterns/auth.md`
   records the rule until the library ships.
+
+### Clarifies and narrows the first addendum
+
+- **Mapping from whoami to actor and on-behalf-of.** With the agent's own credential, whoami returns the agent as
+  `user_id` and an empty `actor`: the responsible actor is `user_id` and on-behalf-of is empty. With a delegated token,
+  the responsible actor is whoami `actor` and on-behalf-of is whoami `user_id`. First addendum point 4 ("no `actor` is
+  not a delegation") and point 5 ("no actor") speak of the `actor` field in the whoami response, not of who is
+  responsible. An agent working alone is still the responsible actor.
+- **This addendum narrows first-addendum point 5.** "The owner is the agent" applies only to what an agent creates
+  outside any person's scope. Inside a person's scope, automated output made with the agent's own credential is owned
+  by that person (rule 5 above). `docs/patterns/auth.md` is updated to match.
+
+### Open (the owner has not decided these)
+
+- **What the session is.** Whether it is the existing `agent_run_id` (first addendum point 2) or a new field. A hunt is
+  a broader unit than one run, so one session may span several runs.
+- **How the agent's own credential gets write access to a scope a person owns.** Constraint, not a decision: the access
+  must come from an explicit grant by the scope's owner or the system. A session id supplied by the caller must never
+  decide who owns a record or whether the write is allowed.
 
 Landed: docs only. No code in this repository changes.

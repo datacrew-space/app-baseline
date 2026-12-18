@@ -31,7 +31,7 @@ are recorded separately.
 |---|---|---|---|
 | A person drives the app | The person's own token, forwarded | The person | none |
 | An agent acts for a person | A delegated token | The person | The agent |
-| An agent works alone | The agent's own credential | The agent | none |
+| An agent works alone | The agent's own credential | The agent outside any person's scope; the scope's person inside one | The agent (whoami `user_id`), on behalf of nobody |
 | The app starts work itself | The app's own credential | The app | none |
 
 - **Forward the caller's token.** When a person drives the app, pass their token on to every service the app calls.
@@ -82,7 +82,10 @@ Attribution is per action, not per token (ADR 0001,
   the action itself, not only in traces, so the session can be replayed and each step traced to who was responsible.
 - **Owner is not actor.** The owner of a record comes from its container (the scope a person owns), so automated
   output inside a person's hunt is owned by that person while the agent is the responsible actor. An agent working
-  entirely outside any person's scope owns what it creates.
+  entirely outside any person's scope owns what it creates. This narrows the "An agent works alone" row above.
+- **Reading the actor from whoami.** With the agent's own credential, the actor is whoami `user_id` and on-behalf-of is
+  empty. With a delegated token, the actor is whoami `actor` and on-behalf-of is whoami `user_id`.
+- **A scheduled job outside any hunt** has the job run as its session.
 - **Libraries implement it, apps conform.** Do not re-implement the rule in an app.
 
 ## When to depart
@@ -98,6 +101,9 @@ accepted as a departure.
   writes a thin call to the issuer's whoami, and replaces it with the library when released.
 - The issuer does not yet check that `actor` is a registered agent user the person delegated to (ADR 0001 addendum),
   tracked in [app-baseline#109](https://github.com/datacrew-space/app-baseline/issues/109), which links to the issuer's repository. Until then, record the person's consent yourself.
+- Open, not decided: whether the session is the existing `agent_run_id` or a new field (a hunt is broader than one
+  run), and how the agent's own credential is granted write access to a scope a person owns. The grant must come from
+  the scope's owner or the system, never from a caller-supplied session id deciding the owner.
 - The scaffold does not use `crew-auth` yet.
 - `crew-auth` is Python only. There is no Next.js client in the package, so a Next.js front end gets its
   token from the sign-in flow and sends it to a Python service that verifies it. Verifying inside Next.js is
