@@ -18,12 +18,13 @@
     "kinds": {
       "type": "array",
       "minItems": 1,
+      "x-uniqueBy": "id",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["id", "label", "principals", "levels"],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*(?![\\s\\S])" },
           "label": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/text" },
           "principals": {
             "type": "array",

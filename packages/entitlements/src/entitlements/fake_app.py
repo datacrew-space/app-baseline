@@ -34,6 +34,11 @@ FLAWS = frozenset(
         "off_deletes_grants",
         "platform_down_breaks_content",
         "email_in_responses",
+        "on_by_default",
+        "anyone_may_read",
+        "reader_may_write",
+        "personal_owner_bypass",
+        "personal_implied_grants",
     }
 )
 
@@ -48,6 +53,7 @@ class _Claims:
     audience: str
     email: str
     expires_at: float
+    scope: str = ""
 
 
 class FakeApp:
@@ -58,20 +64,24 @@ class FakeApp:
     content_kind = "doc"
     content_resource = "doc-1"
     content_level = "read"
+    personal_path = "/content/private-1"
+    personal_kind = "private"
+    personal_resource = "private-1"
+    personal_level = "use"
 
     def __init__(self, flaws: frozenset[str] = frozenset()) -> None:
         unknown = flaws - FLAWS
         if unknown:
             raise ValueError(f"unknown flaws: {sorted(unknown)}")
         self.flaws = flaws
-        self.mode: Mode = "off"
+        self.mode: Mode = "on" if "on_by_default" in flaws else "off"
         self._grants: dict[tuple[str, str, str, str], Grant] = {}
         self._owners: set[tuple[str, str]] = set()
         self._revisions: dict[tuple[str, str], int] = {}
         self._events: list[Mapping[str, Any]] = []
         self._tokens: dict[str, _Claims] = {}
         self._emails: dict[tuple[str, str], str] = {}
-        self._decisions: dict[tuple[str, str], bool] = {}
+        self._decisions: dict[tuple[tuple[str, str], str], bool] = {}
         self._counter = itertools.count(1)
         self.manifest = Manifest.model_validate(
             {
@@ -79,7 +89,16 @@ class FakeApp:
                 "app": "fake-app",
                 "revision": 1,
                 "entry": {"mode": "app"},
-                "kinds": [{"id": "doc", "label": "Document", "principals": ["person", "agent"], "levels": ["read"]}],
+                "kinds": [
+                    {"id": "doc", "label": "Document", "principals": ["person", "agent"], "levels": ["read"]},
+                    {
+                        "id": "private",
+                        "label": "Private",
+                        "principals": ["person"],
+                        "levels": ["use"],
+                        "personal": True,
+                    },
+                ],
             }
         )
 
@@ -99,6 +118,19 @@ class FakeApp:
             audience=audience or self.audience,
             email=self._email(principal.issuer, principal.subject),
             expires_at=time.time() + expires_in,
+        )
+        return token
+
+    def mint_reader_token(self) -> str:
+        token = f"token-{next(self._counter)}"
+        self._tokens[token] = _Claims(
+            issuer=self.issuer,
+            subject="reader-service",
+            type="agent",
+            audience=self.audience,
+            email="",
+            expires_at=time.time() + 3600,
+            scope="grants:read",
         )
         return token
 
@@ -180,11 +212,17 @@ class FakeApp:
             if self.mode == "off" and "routes_always_on" not in self.flaws:
                 return Response(404)
             return self._entitlements(method, url.path[len(_PREFIX) :], parse_qs(url.query), token, headers or {}, json)
-        if url.path == self.content_path and method == "GET":
-            return self._content(token)
+        if url.path in {self.content_path, self.personal_path} and method == "GET":
+            return self._content(url.path, token)
         return Response(404)
 
-    def _content(self, token: str | None) -> Response:
+    def _content(self, path: str, token: str | None) -> Response:
+        personal = path == self.personal_path
+        kind, resource, level = (
+            (self.personal_kind, self.personal_resource, self.personal_level)
+            if personal
+            else (self.content_kind, self.content_resource, self.content_level)
+        )
         audiences = {self.audience}
         if "platform_audience_on_content" in self.flaws:
             audiences.add(self.platform_audience)
@@ -195,10 +233,10 @@ class FakeApp:
             claims.issuer,
             self._email(claims.issuer, claims.subject) if "keys_on_email" in self.flaws else claims.subject,
         )
-        if "caches_grants" in self.flaws and key in self._decisions:
-            return Response(200 if self._decisions[key] else 403)
+        if "caches_grants" in self.flaws and (key, path) in self._decisions:
+            return Response(200 if self._decisions[(key, path)] else 403)
         held = any(
-            (g.kind, g.resource) == (self.content_kind, self.content_resource) and g.level == self.content_level
+            (g.kind, g.resource) == (kind, resource) and g.level == level
             for g in self._grants.values()
             if (
                 g.principal.issuer,
@@ -208,8 +246,12 @@ class FakeApp:
             )
             == key
         )
-        allowed = held or "default_allow" in self.flaws
-        self._decisions[key] = allowed
+        # An owner is implicitly allowed on an ordinary kind. A personal kind has no such bypass.
+        owner_bypass = (claims.issuer, claims.subject) in self._owners and (
+            not personal or "personal_owner_bypass" in self.flaws
+        )
+        allowed = held or owner_bypass or "default_allow" in self.flaws
+        self._decisions[(key, path)] = allowed
         return Response(200 if allowed else 403)
 
     def _entitlements(
@@ -228,6 +270,8 @@ class FakeApp:
         if method == "GET" and route == "manifest":
             return Response(200, self.manifest.model_dump(mode="json"))
         if method == "GET" and route == "principals":
+            if not self._may_list(caller, claims):
+                return Response(403)
             known = {
                 (g.principal.issuer, g.principal.subject, g.principal.type): g.principal for g in self._grants.values()
             }
@@ -249,12 +293,23 @@ class FakeApp:
             return Response(400)
         is_owner = (caller.issuer, caller.subject) in self._owners
         is_self = (caller.issuer, caller.subject) == (subject_of.issuer, subject_of.subject)
-        if not (is_owner or is_self or claims.audience == self.platform_audience):
+        is_reader = claims.audience == self.platform_audience or claims.scope == "grants:read"
+        if not (is_owner or is_self or is_reader or "anyone_may_read" in self.flaws):
             return Response(403)
         return self._grants_response(subject_of)
 
+    def _may_list(self, caller: Principal, claims: _Claims) -> bool:
+        is_owner = (caller.issuer, caller.subject) in self._owners
+        is_reader = claims.audience == self.platform_audience or claims.scope == "grants:read"
+        return is_owner or is_reader or "anyone_may_read" in self.flaws
+
     def _grants_response(self, principal: Principal) -> Response:
         held = sorted(self._held(principal), key=lambda g: (g.kind, g.resource))
+        if "personal_implied_grants" in self.flaws and (principal.issuer, principal.subject) in self._owners:
+            implied = Grant(
+                principal=principal, kind=self.personal_kind, resource=self.personal_resource, level=self.personal_level
+            )
+            held = [*held, *([] if implied in held else [implied])]
         payload = GrantsResponse(grants=held, revision=self._revision(principal)).model_dump(mode="json")
         if "email_in_responses" in self.flaws:
             for grant in payload["grants"]:
@@ -271,10 +326,14 @@ class FakeApp:
     def _write_grants(
         self, method: str, caller: Principal, claims: _Claims, headers: Mapping[str, str], body: Any
     ) -> Response:
-        if caller.type == "agent" and "agents_may_write" not in self.flaws:
+        reader = claims.scope == "grants:read"
+        if reader and "reader_may_write" not in self.flaws:
             return Response(403)
-        if (caller.issuer, caller.subject) not in self._owners and "anyone_may_write" not in self.flaws:
-            return Response(403)
+        if not reader:
+            if caller.type == "agent" and "agents_may_write" not in self.flaws:
+                return Response(403)
+            if (caller.issuer, caller.subject) not in self._owners and "anyone_may_write" not in self.flaws:
+                return Response(403)
         try:
             grant = Grant.model_validate(body)
         except ValidationError:

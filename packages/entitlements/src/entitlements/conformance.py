@@ -16,6 +16,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
+from urllib.parse import quote
 
 from pydantic import BaseModel, ValidationError
 
@@ -51,6 +52,10 @@ class AuthorityUnderTest(Protocol):
     content_kind: str
     content_resource: str
     content_level: str
+    personal_path: str  # a GET route guarded by a `personal` kind: no owner or admin bypass
+    personal_kind: str
+    personal_resource: str
+    personal_level: str
 
     def set_mode(self, mode: Mode) -> None: ...
 
@@ -66,6 +71,10 @@ class AuthorityUnderTest(Protocol):
 
     def mint_token(self, principal: Principal, *, audience: str | None = None, expires_in: int = 3600) -> str:
         """A signed-in token for `principal`; its issuer is `principal.issuer`. Negative `expires_in` is expired."""
+        ...
+
+    def mint_reader_token(self) -> str:
+        """A service credential that may read grants and do nothing else (no PUT, no DELETE, no content)."""
         ...
 
     def seed_owner(self, principal: Principal) -> None: ...
@@ -143,7 +152,7 @@ def _grants_path(principal: Principal) -> str:
 
 
 def _quote(value: str) -> str:
-    return "".join(c if c.isalnum() or c in "-._~" else f"%{ord(c):02X}" for c in value)
+    return quote(value, safe="")
 
 
 def _revision(app: AuthorityUnderTest, token: str, principal: Principal) -> int:
@@ -348,6 +357,70 @@ def one_event_per_change(factory: AppFactory) -> None:
     _status(_write(app, "DELETE", owner_token, grant, revision + 1), 200, "DELETE")
     expect(len(app.events()) == 2, f"one DELETE recorded {len(app.events()) - 1} Events, expected 1")
     expect(all("email" not in json.dumps(event) for event in app.events()), "an Event carries an email")
+
+
+@check
+def routes_404_by_default(factory: AppFactory) -> None:
+    app = factory()  # no set_mode: a fresh app must have advertising off
+    owner = _person(app, "owner-1")
+    app.seed_owner(owner)
+    token = app.mint_token(owner)
+    grant = _grant(app, _person(app, "holder-1"))
+    routes = [("GET", MANIFEST_PATH), ("GET", _grants_path(grant.principal)), ("GET", PRINCIPALS_PATH)]
+    routes += [("PUT", GRANTS_PATH), ("DELETE", GRANTS_PATH)]
+    for method, path in routes:
+        response = app.request(method, path, token=token, headers={"If-Match": '"0"'}, json=_dump(grant))
+        _status(response, 404, f"{method} {path} on a fresh app, before advertising is turned on")
+    expect(app.stored_grants() == frozenset() and app.events() == [], "a fresh app changed state on a request")
+
+
+@check
+def grants_readable_only_by_principal_or_reader(factory: AppFactory) -> None:
+    app, _, _ = _setup(factory)
+    holder, stranger = _person(app, "holder-1"), _person(app, "stranger-1")
+    app.seed_grant(_grant(app, holder))
+    path = _grants_path(holder)
+    _status(app.request("GET", path, token=None), 401, "GET grants with no token")
+    _status(app.request("GET", path, token=app.mint_token(holder)), 200, "GET own grants")
+    platform = app.mint_token(stranger, audience=app.platform_audience)
+    _status(app.request("GET", path, token=platform), 200, "GET grants with the platform audience")
+    _status(app.request("GET", path, token=app.mint_reader_token()), 200, "GET grants with the reader credential")
+    _status(app.request("GET", path, token=app.mint_token(stranger)), 403, "GET another person's grants")
+    _status(app.request("GET", PRINCIPALS_PATH, token=app.mint_token(stranger)), 403, "GET principals as a stranger")
+
+
+@check
+def reader_credential_read_only(factory: AppFactory) -> None:
+    app, owner, owner_token = _setup(factory)
+    holder = _person(app, "holder-1")
+    held = _grant(app, holder)
+    app.seed_grant(held)
+    reader = app.mint_reader_token()
+    revision = _revision(app, reader, holder)  # it can read
+    before = app.stored_grants()
+    _status(_write(app, "PUT", reader, _grant(app, holder, resource="other"), revision), 403, "reader PUT")
+    _status(_write(app, "DELETE", reader, held, revision), 403, "reader DELETE")
+    expect(app.stored_grants() == before, "the reader credential changed stored grants")
+    expect(app.events() == [], "a refused reader write recorded an Event")
+    _status(app.request("GET", app.content_path, token=reader), DENIED, "content with the reader credential")
+
+
+@check
+def personal_kind_has_no_implied_grants(factory: AppFactory) -> None:
+    app, owner, owner_token = _setup(factory)
+    manifest = _parse(Manifest, app.request("GET", MANIFEST_PATH, token=owner_token).body, "GET manifest")
+    kind = {k.id: k for k in manifest.kinds}.get(app.personal_kind)
+    expect(kind is not None and kind.personal, "the manifest does not mark the personal kind as personal")
+    _status(
+        app.request("GET", app.personal_path, token=owner_token), 403, "personal content for an owner with no grant"
+    )
+    listed = _parse(GrantsResponse, app.request("GET", _grants_path(owner), token=owner_token).body, "GET grants")
+    expect(listed.grants == [], f"an owner with no grant is listed as holding {listed.grants}")
+    own = Grant(principal=owner, kind=app.personal_kind, resource=app.personal_resource, level=app.personal_level)
+    app.seed_grant(own)
+    _status(app.request("GET", app.personal_path, token=owner_token), 200, "personal content with an explicit grant")
+    stranger_token = app.mint_token(_person(app, "stranger-1"))
+    _status(app.request("GET", app.personal_path, token=stranger_token), 403, "personal content for a stranger")
 
 
 def _observe(app: AuthorityUnderTest, holder: Principal, stranger: Principal) -> dict[str, int]:

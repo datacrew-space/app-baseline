@@ -10,20 +10,25 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 WRITE_LEVELS = frozenset({"write", "admin", "owner"})
 
+# `(?![\s\S])` is end of text. Python's `$` also matches before a trailing newline, so it is not used.
+# The excluded characters are `@`, fullwidth `\uff20` and small `\ufe6b`, and whitespace: an email never fits.
+SUBJECT_PATTERN = "^[^@\uff20\ufe6b\\s]+(?![\\s\\S])"
+KIND_ID_PATTERN = "^[a-z][a-z0-9_-]*(?![\\s\\S])"
+
 PrincipalType = Literal["person", "agent"]
 EntryMode = Literal["app", "signin", "public"]
 Text = Annotated[str, StringConstraints(min_length=1)]
 
 
 class _Document(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, regex_engine="python-re")
 
 
 class Principal(_Document):
     """Who holds a grant: the sign-in issuer and the stable subject there. Never an email."""
 
     issuer: Text
-    subject: Annotated[str, StringConstraints(pattern=r"^[^@\s]+$")]
+    subject: Annotated[str, StringConstraints(pattern=SUBJECT_PATTERN)]
     type: PrincipalType
 
 
@@ -54,7 +59,7 @@ class Entry(_Document):
 
 
 class Kind(_Document):
-    id: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]*$")]
+    id: Annotated[str, StringConstraints(pattern=KIND_ID_PATTERN)]
     label: Text
     principals: Annotated[list[PrincipalType], Field(min_length=1)]
     levels: Annotated[list[Text], Field(min_length=1)]
@@ -75,3 +80,10 @@ class Manifest(_Document):
     revision: Annotated[int, Field(ge=0)]
     entry: Entry
     kinds: Annotated[list[Kind], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _kind_ids_are_unique(self) -> "Manifest":
+        ids = [kind.id for kind in self.kinds]
+        if len(set(ids)) != len(ids):
+            raise ValueError("kind ids must be unique")
+        return self
