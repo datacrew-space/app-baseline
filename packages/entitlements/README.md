@@ -2,7 +2,8 @@
 
 Entitlement contract v1: what an app lets a person hold, how an owner edits it, and the test an app runs on
 itself to prove it keeps the rules. This slice holds the schemas, the models and the authority conformance
-harness. The reader client and its conformance test come next.
+harness, and the reader: a client for a service that holds no grants and only asks "does this person hold this
+resource?", with its own conformance harness.
 
 ## Contract
 
@@ -36,6 +37,9 @@ DELETE /entitlements/v1/grants        remove one grant (If-Match)
 | `src/entitlements/models.py` | Pydantic models; `tests/test_models.py` fails if they drift from the schemas |
 | `src/entitlements/conformance.py` | The harness: `CHECKS`, `run_conformance`, `assert_conforms` |
 | `src/entitlements/fake_app.py` | In-memory reference app that passes, with named flaws that each fail one check |
+| `src/entitlements/reader.py` | `EntitlementReader`: the async, fail-closed, read-only client |
+| `src/entitlements/reader_conformance.py` | Reader harness: `READER_CHECKS`, `run_reader_conformance`, `assert_reader_conforms` |
+| `src/entitlements/fake_reader.py` | Reference authority and adapter, with named flaws that each fail one reader check |
 
 ## Run the conformance checks on your app
 
@@ -52,6 +56,38 @@ def test_conforms(name):
 ```
 
 Each check builds its own fresh app from the factory. `entitlements.fake_app.FakeApp` is a worked adapter.
+
+## Read grants from a service that holds none
+
+```python
+from entitlements.reader import EntitlementReader
+
+reader = EntitlementReader(
+    "https://authority.example.test",
+    credential=read_only_credential,  # fetched from your secret store, never logged
+    personal_kinds={"model"},         # manifest kinds marked personal
+    log=project_logger,               # optional: anything with `async warning(message, **fields)`, e.g. CrewLogger
+)
+decision = await reader.decide(issuer, user_id, "model", "alpha")  # issuer and user id from the verified token
+if not decision.allowed:
+    ...  # decision.reason is granted, no_grant, authority_error, timeout or bad_response
+```
+
+- It sends the issuer and user id only. A user id that looks like an email raises `InvalidPrincipalError`; the email
+  is in no request, cache key or log line.
+- The authority URL must be https (plain http only on loopback). The deadline is at most 3 s. The cache holds at most
+  `max_entries` answers. Concurrent calls for one key share one request, and an answer expires from when its request
+  started.
+- It allows only on an explicit grant for that person (a grant to an agent never counts), that kind and that resource in a 200, valid response.
+  Everything else is a deny with a named reason; it never raises for what the authority does. Default deadline 3 s.
+- A definite answer (granted or no grant) is cached up to 60 s (the hard cap), per issuer, user id, kind and
+  resource. An error or timeout is never cached. Inject `clock` and `transport` in tests.
+- There is no role or level bypass for any kind, so a `personal` resource is allowed only by a grant to that person.
+- Credential rule: give the reader a service credential that can read grants and nothing else. The reader has no
+  PUT or DELETE method, but only the authority can refuse a credential that is too strong.
+
+Prove your own reader wrapper the same way as an authority: write a `ReaderUnderTest` adapter
+(see `entitlements.fake_reader`) and run `READER_CHECKS`.
 
 ## Test
 
