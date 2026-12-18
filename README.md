@@ -7,7 +7,7 @@ Layout:
 
 | Path | Holds |
 |---|---|
-| `.claude-plugin/` | The Claude Code plugin manifest. No skills yet. |
+| `.claude-plugin/` | The Claude Code plugin manifest. |
 | `skills/`, `rules/` | Plugin content, only what is specific to building apps this way. |
 | `scripts/`, `tests/` | Python 3.13 with uv: `ci_conformance.py` (does a checkout's CI match the scaffold), `instantiate_scaffold.py`, and their tests. |
 | `scaffold/` | Files an app repo copies. `scaffold/app/` holds the CI callers and, for the node variant, a runnable Next.js starter; see [docs/adopting-ci.md](docs/adopting-ci.md). |
