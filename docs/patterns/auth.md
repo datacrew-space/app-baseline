@@ -24,7 +24,7 @@ refuses an access token whose `sub` is blank or an email unless the issuer entry
 
 ## Credentials: whose, where, and how they get in
 
-The rule: **every action is attributable to a person, or to an agent acting independently.** Ownership and actor
+The rule: **every action is attributable to a person, an agent acting independently, or the app itself.** Ownership and actor
 are recorded separately.
 
 | Situation | Credential the app sees | Owner recorded | Actor recorded |
@@ -38,8 +38,9 @@ are recorded separately.
   The service that owns the data authorizes once, at that service. Do not add per-app write checks, and do not
   swap in the app's own credential to "make it work".
 - **The app's own credential is only for work the app starts itself with no agent involved** (a schedule, a webhook,
-  a startup task). When an agent does that work, it uses the agent's own credential plus a session id.
-  It is never used to do something a person asked for.
+  a startup task). When an agent does that work, it uses the agent's own credential plus a session id, not the app's
+  own credential (this narrows ADR 0001 first-addendum point 5, "an app's own scheduled work"). The app's own
+  credential is never used to do something a person asked for.
 - **An agent never holds a credential minted under a person's id.** Each agent is a user with its own credential
   (ADR 0001, rule 1).
 - **Where they live.** Both the app's credential and an agent's credential are kept in the deployment's secret
@@ -76,16 +77,18 @@ Attribution is per action, not per token (ADR 0001,
 
 | The action | Actor | On behalf of | Credential |
 |---|---|---|---|
-| A person triggers it or is in the loop (their query, sources retrieved for it, accepting, refuting or adjusting a conclusion) | the agent | the person | delegated token |
+| A person triggers it or is in the loop, and the agent carries it out (their query, sources retrieved for it, accepting, refuting or adjusting a conclusion) | the agent | the person | delegated token |
 | An agent does it on its own, inside the app (automatic summarization, knowledge extraction, the initial conclusions pass) | the agent | nobody | the agent's own credential + session id |
 
 - **Every action carries a session**, the unit of work it belongs to (a hunt, a run). It is mandatory and stored on
   the action itself, not only in traces, so the session can be replayed and each step traced to who was responsible.
 - **Owner is not actor.** The owner of a record comes from its container (the scope a person owns), so automated
   output inside a person's hunt is owned by that person while the agent is the responsible actor. An agent working
-  entirely outside any person's scope owns what it creates. This narrows the "An agent works alone" row above.
+  entirely outside any person's scope owns what it creates.
 - **Reading the actor from whoami.** With the agent's own credential, the actor is whoami `user_id` and on-behalf-of is
   empty. With a delegated token, the actor is whoami `actor` and on-behalf-of is whoami `user_id`.
+- **A person acting directly** with their own token is the "A person drives the app" row above: owner the person, no
+  actor.
 - **A scheduled job outside any hunt** has the job run as its session.
 - **Libraries implement it, apps conform.** Do not re-implement the rule in an app.
 
