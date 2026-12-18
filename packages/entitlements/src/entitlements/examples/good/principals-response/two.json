@@ -1,0 +1,14 @@
+{
+  "principals": [
+    {
+      "issuer": "https://issuer.example.test",
+      "subject": "u-1",
+      "type": "person"
+    },
+    {
+      "issuer": "https://issuer.example.test",
+      "subject": "svc-1",
+      "type": "agent"
+    }
+  ]
+}

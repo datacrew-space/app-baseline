@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:app-baseline:entitlements:v1:principals-response",
+  "title": "Who this app knows",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["principals"],
+  "properties": {
+    "principals": { "type": "array", "items": { "$ref": "urn:app-baseline:entitlements:v1:common#/$defs/principal" } }
+  }
+}

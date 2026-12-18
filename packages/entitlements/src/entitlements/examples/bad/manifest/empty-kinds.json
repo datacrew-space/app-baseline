@@ -1,0 +1,9 @@
+{
+  "contract": "1",
+  "app": "notes",
+  "revision": 1,
+  "entry": {
+    "mode": "app"
+  },
+  "kinds": []
+}

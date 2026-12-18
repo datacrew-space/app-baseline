@@ -1,0 +1,9 @@
+{
+  "principals": [
+    {
+      "issuer": "https://issuer.example.test",
+      "subject": "someone@example.test",
+      "type": "person"
+    }
+  ]
+}

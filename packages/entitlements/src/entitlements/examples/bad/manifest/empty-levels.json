@@ -1,0 +1,18 @@
+{
+  "contract": "1",
+  "app": "notes",
+  "revision": 1,
+  "entry": {
+    "mode": "app"
+  },
+  "kinds": [
+    {
+      "id": "doc",
+      "label": "Document",
+      "principals": [
+        "person"
+      ],
+      "levels": []
+    }
+  ]
+}

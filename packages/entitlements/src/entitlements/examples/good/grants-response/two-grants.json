@@ -1,0 +1,25 @@
+{
+  "grants": [
+    {
+      "principal": {
+        "issuer": "https://issuer.example.test",
+        "subject": "u-1",
+        "type": "person"
+      },
+      "kind": "doc",
+      "resource": "doc-1",
+      "level": "read"
+    },
+    {
+      "principal": {
+        "issuer": "https://issuer.example.test",
+        "subject": "u-1",
+        "type": "person"
+      },
+      "kind": "doc",
+      "resource": "doc-2",
+      "level": "write"
+    }
+  ],
+  "revision": 3
+}
