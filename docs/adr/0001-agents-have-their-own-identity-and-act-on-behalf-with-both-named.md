@@ -1,6 +1,6 @@
 # 0001: Agents have their own identity, and acting for a person names both
 
-Status: Proposed (2026-12-18)
+Status: Accepted (2026-12-19)
 
 ## Question
 
@@ -117,7 +117,7 @@ Landed: docs only. No code in this repository changes.
 States the per-action attribution rule that the Decision and the first addendum leave implicit. The Decision and the
 first addendum stand, except where narrowed by the "Clarifies and narrows the first addendum" section of this addendum
 (first-addendum points 4 and 5, and rule 6 below); this adds to them and does not change how a token is verified.
-Status stays Proposed.
+Status is Accepted (2026-12-19), unchanged by this addendum.
 
 ### Decided
 
