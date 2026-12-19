@@ -111,3 +111,83 @@ the knowledge service that issues delegated tokens, and against `crew-auth` at i
 - **Agent users**: where they are created and listed is still not decided here. It is part of the issuer change.
 
 Landed: docs only. No code in this repository changes.
+
+## Addendum (2026-12-18, attribution)
+
+States the per-action attribution rule that the Decision and the first addendum leave implicit. The Decision and the
+first addendum stand, except where narrowed by the "Clarifies and narrows the first addendum" section of this addendum
+(first-addendum points 4 and 5, and rule 6 below); this adds to them and does not change how a token is verified.
+Status stays Proposed.
+
+### Decided
+
+1. **Attribution is per action, not per token.** What an action is attributed to depends on why it happened, not on
+   which credential happened to carry it.
+2. **A person triggers it or is in the loop, and an agent carries it out: the agent acts on behalf of that person, and
+   both are named.** That covers the person's own query, the sources retrieved to answer it, and accepting, refuting or
+   adjusting a conclusion when the agent performs it. A person who performs an action directly, with their own token,
+   is the first addendum's point 5 case: owner is the person and there is no actor.
+3. **An agent does it on its own, inside the app: the agent acts on behalf of nobody, and no person is named as
+   responsible.** That covers built-in workflow the person did not ask for, such as automatic summarization, knowledge
+   extraction and the initial pass that draws conclusions.
+4. **Every action carries a session.** A session is the unit of work the action belongs to, such as a hunt or a run.
+   It is mandatory and is recorded on the action itself, not only in traces, so the session can be replayed and each
+   step traced to who was responsible for it.
+5. **Ownership is separate from responsibility.** The owner of a record comes from its container, the scope a person
+   owns (for example their hunt), not from the actor. Automated output inside a person's hunt is owned by that person
+   while the agent is the responsible actor. An agent acting entirely independently, outside any person's scope, owns
+   what it creates.
+6. **Which credential.** A person-triggered action carried out by an agent uses the delegated token (first addendum).
+   An automated action done by an agent uses the agent's own credential plus the session id, never the app's own
+   credential. The app's own credential is for work the app starts itself with no agent involved (a schedule, a
+   webhook, a startup task); that work has owner the app and no actor. This narrows first-addendum point 5, as set out
+   below.
+7. **Libraries implement it; apps conform.** The shared library carries the actor, the on-behalf-of person, and the
+   session, and apps do not re-implement the rule.
+
+### Worked example
+
+A person starts a research hunt and asks the agent to find sources on a topic. The session is that hunt.
+
+| Step | Actor | On behalf of | Owner of the record | Credential |
+|---|---|---|---|---|
+| The person's query, and each source retrieved for it | agent | the person | the person (their hunt) | delegated token |
+| Automatic summary and knowledge extraction of a retrieved source | agent | nobody | the person (their hunt) | agent's own credential + session id |
+| The initial conclusions pass | agent | nobody | the person (their hunt) | agent's own credential + session id |
+| The person accepts, refutes or adjusts a conclusion | agent | the person | the person (their hunt) | delegated token |
+| The agent runs a scheduled job outside any person's hunt | agent | nobody | the agent | agent's own credential + session id |
+
+Every row except the scheduled job carries the hunt's session id; the scheduled job's session is the job run.
+Replaying the session lists each step and who was responsible for it. The initial conclusion and the person's later adjustment are separate actions with different attribution.
+
+### Needs a change (not decided to exist yet)
+
+- Libraries that issue and verify tokens need to carry an on-behalf-of person (possibly empty) and a session id beside
+  the actor. Not tracked here yet; the verification client already tracked in the first addendum is the natural place.
+- Apps' stored actions need a session field and an on-behalf-of field that can be empty. `docs/patterns/auth.md`
+  records the rule until the library ships.
+
+### Clarifies and narrows the first addendum
+
+- **Mapping from whoami to actor and on-behalf-of.** With the agent's own credential, whoami returns the agent as
+  `user_id` and an empty `actor`: the responsible actor is `user_id` and on-behalf-of is empty. With a delegated token,
+  the responsible actor is whoami `actor` and on-behalf-of is whoami `user_id`. First addendum point 4 ("no `actor` is
+  not a delegation") and point 5 ("no actor") speak of the `actor` field in the whoami response, not of who is
+  responsible. An agent working alone is still the responsible actor.
+- **This addendum narrows first-addendum point 5 in two ways.**
+  - Credential: "an app's own scheduled work: the app's own credential" applies only when no agent is involved. When an
+    agent does the work, including a scheduled job, it uses the agent's own credential plus the session id (rule 6).
+    The app's own credential stays for work the app starts itself with no agent involved, owner the app, no actor.
+  - Owner: "owner is the agent" applies only to what an agent creates outside any person's scope. Inside a person's
+    scope, automated output made with the agent's own credential is owned by that person (rule 5 above).
+  - `docs/patterns/auth.md` is updated to match.
+
+### Open (the owner has not decided these)
+
+- **What the session is.** Whether it is the existing `agent_run_id` (first addendum point 2) or a new field. A hunt is
+  a broader unit than one run, so one session may span several runs.
+- **How the agent's own credential gets write access to a scope a person owns.** Constraint, not a decision: the access
+  must come from an explicit grant by the scope's owner or the system. A session id supplied by the caller must never
+  decide who owns a record or whether the write is allowed.
+
+Landed: docs only. No code in this repository changes.

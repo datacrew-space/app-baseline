@@ -24,21 +24,23 @@ refuses an access token whose `sub` is blank or an email unless the issuer entry
 
 ## Credentials: whose, where, and how they get in
 
-The rule: **every action is attributable to a person, or to an agent acting independently.** Ownership and actor
+The rule: **every action is attributable to a person, an agent acting independently, or the app itself.** Ownership and actor
 are recorded separately.
 
 | Situation | Credential the app sees | Owner recorded | Actor recorded |
 |---|---|---|---|
 | A person drives the app | The person's own token, forwarded | The person | none |
 | An agent acts for a person | A delegated token | The person | The agent |
-| An agent works alone | The agent's own credential | The agent | none |
-| The app starts work itself | The app's own credential | The app | none |
+| An agent works alone | The agent's own credential | The agent outside any person's scope; the scope's person inside one | The agent (whoami `user_id`), on behalf of nobody |
+| The app starts work itself, no agent involved | The app's own credential | The app | none |
 
 - **Forward the caller's token.** When a person drives the app, pass their token on to every service the app calls.
   The service that owns the data authorizes once, at that service. Do not add per-app write checks, and do not
   swap in the app's own credential to "make it work".
-- **The app's own credential is only for work the app starts itself** (a schedule, a webhook, a startup task).
-  It is never used to do something a person asked for.
+- **The app's own credential is only for work the app starts itself with no agent involved** (a schedule, a webhook,
+  a startup task). When an agent does that work, it uses the agent's own credential plus a session id, not the app's
+  own credential (this narrows ADR 0001 first-addendum point 5, "an app's own scheduled work"). The app's own
+  credential is never used to do something a person asked for.
 - **An agent never holds a credential minted under a person's id.** Each agent is a user with its own credential
   (ADR 0001, rule 1).
 - **Where they live.** Both the app's credential and an agent's credential are kept in the deployment's secret
@@ -68,6 +70,28 @@ How an app reads both identities:
 The code that owns this is [`crew-auth`](https://github.com/datacrew-space/crew-auth#readme) (see
 [libraries.md](libraries.md)). Its delegated-token client does not exist yet; see Gaps.
 
+## Attribution per action
+
+Attribution is per action, not per token (ADR 0001,
+[attribution addendum](../adr/0001-agents-have-their-own-identity-and-act-on-behalf-with-both-named.md#addendum-2026-12-18-attribution)).
+
+| The action | Actor | On behalf of | Credential |
+|---|---|---|---|
+| A person triggers it or is in the loop, and the agent carries it out (their query, sources retrieved for it, accepting, refuting or adjusting a conclusion) | the agent | the person | delegated token |
+| An agent does it on its own, inside the app (automatic summarization, knowledge extraction, the initial conclusions pass) | the agent | nobody | the agent's own credential + session id |
+
+- **Every action carries a session**, the unit of work it belongs to (a hunt, a run). It is mandatory and stored on
+  the action itself, not only in traces, so the session can be replayed and each step traced to who was responsible.
+- **Owner is not actor.** The owner of a record comes from its container (the scope a person owns), so automated
+  output inside a person's hunt is owned by that person while the agent is the responsible actor. An agent working
+  entirely outside any person's scope owns what it creates.
+- **Reading the actor from whoami.** With the agent's own credential, the actor is whoami `user_id` and on-behalf-of is
+  empty. With a delegated token, the actor is whoami `actor` and on-behalf-of is whoami `user_id`.
+- **A person acting directly** with their own token is the "A person drives the app" row above: owner the person, no
+  actor.
+- **A scheduled job outside any hunt** has the job run as its session.
+- **Libraries implement it, apps conform.** Do not re-implement the rule in an app.
+
 ## When to depart
 
 Another sign-in provider, or keying on email, needs an ADR in the app's repo. Email as the key is not
@@ -81,6 +105,9 @@ accepted as a departure.
   writes a thin call to the issuer's whoami, and replaces it with the library when released.
 - The issuer does not yet check that `actor` is a registered agent user the person delegated to (ADR 0001 addendum),
   tracked in [app-baseline#109](https://github.com/datacrew-space/app-baseline/issues/109), which links to the issuer's repository. Until then, record the person's consent yourself.
+- Open, not decided: whether the session is the existing `agent_run_id` or a new field (a hunt is broader than one
+  run), and how the agent's own credential is granted write access to a scope a person owns. The grant must come from
+  the scope's owner or the system, never from a caller-supplied session id deciding the owner.
 - The scaffold does not use `crew-auth` yet.
 - `crew-auth` is Python only. There is no Next.js client in the package, so a Next.js front end gets its
   token from the sign-in flow and sends it to a Python service that verifies it. Verifying inside Next.js is
