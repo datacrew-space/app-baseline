@@ -22,10 +22,51 @@ refuses an access token whose `sub` is blank or an email unless the issuer entry
 - `TokenInvalidError` is an ordinary 401; `TrustStoreUnavailableError` means the key set could not be fetched.
 - Install from Git until a release index is announced (README, "Install").
 
+## Credentials: whose, where, and how they get in
+
+The rule: **every action is attributable to a person, or to an agent acting independently.** Ownership and actor
+are recorded separately.
+
+| Situation | Credential the app sees | Owner recorded | Actor recorded |
+|---|---|---|---|
+| A person drives the app | The person's own token, forwarded | The person | none |
+| An agent acts for a person | A delegated token | The person | The agent |
+| An agent works alone | The agent's own credential | The agent | none |
+| The app starts work itself | The app's own credential | The app | none |
+
+- **Forward the caller's token.** When a person drives the app, pass their token on to every service the app calls.
+  The service that owns the data authorizes once, at that service. Do not add per-app write checks, and do not
+  swap in the app's own credential to "make it work".
+- **The app's own credential is only for work the app starts itself** (a schedule, a webhook, a startup task).
+  It is never used to do something a person asked for.
+- **An agent never holds a credential minted under a person's id.** Each agent is a user with its own credential
+  (ADR 0001, rule 1).
+- **Where they live.** Both the app's credential and an agent's credential are kept in the deployment's secret
+  store and injected into the process environment at start. They are never in the repository, an image, a log, or a
+  prompt. Read them through the app's settings object, not by scanning the environment in modules. Name each
+  credential for the identity it belongs to, so rotating or revoking one does not touch another.
+- **Fail at start.** If a required credential cannot be fetched, the process exits with a clear error. It does not
+  start half-configured.
+
 ## Agents
 
-An agent is a user with its own credential, and work done for a person names both. See
-[ADR 0001](../adr/0001-agents-have-their-own-identity-and-act-on-behalf-with-both-named.md).
+An agent is a user with its own credential, and work done for a person names both. The mechanism is decided in the
+[Addendum (2026-12-18) of ADR 0001](../adr/0001-agents-have-their-own-identity-and-act-on-behalf-with-both-named.md#addendum-2026-12-18).
+
+How an app reads both identities:
+
+1. A delegated token is opaque; only its issuer can check it. Do not try to decode it.
+2. Ask the issuer who it is (the whoami call). One response carries the owner's `user_id`, the acting agent
+   (`actor`) and the run (`agent_run_id`).
+3. Use `user_id` as the owner and key data on `(issuer, user_id)`. Never use an email.
+4. Refuse the call if you expect a delegation and `actor` is empty.
+   Refuse a `user_id` that is empty or looks like an email: the issuer returns `user.id or user.email`, so it can
+   fall back to an email. Never key data on it.
+   Until the issuer checks consent (see Gaps), record the delegating person's consent before an agent acts for them.
+5. On every write made under a delegation, store the owner and the actor.
+
+The code that owns this is [`crew-auth`](https://github.com/datacrew-space/crew-auth#readme) (see
+[libraries.md](libraries.md)). Its delegated-token client does not exist yet; see Gaps.
 
 ## When to depart
 
@@ -34,6 +75,12 @@ accepted as a departure.
 
 ## Gaps
 
+- `crew-auth` has no delegated-token client or verification result yet. It is tracked in
+  [crew-auth#32](https://github.com/datacrew-space/crew-auth/issues/32) (extends
+  [crew-auth#21](https://github.com/datacrew-space/crew-auth/issues/21)). Until it ships, an app that needs it
+  writes a thin call to the issuer's whoami, and replaces it with the library when released.
+- The issuer does not yet check that `actor` is a registered agent user the person delegated to (ADR 0001 addendum),
+  tracked in [app-baseline#109](https://github.com/datacrew-space/app-baseline/issues/109), which links to the issuer's repository. Until then, record the person's consent yourself.
 - The scaffold does not use `crew-auth` yet.
 - `crew-auth` is Python only. There is no Next.js client in the package, so a Next.js front end gets its
   token from the sign-in flow and sends it to a Python service that verifies it. Verifying inside Next.js is
