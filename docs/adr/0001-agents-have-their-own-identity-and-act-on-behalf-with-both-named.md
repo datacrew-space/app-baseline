@@ -191,3 +191,63 @@ Replaying the session lists each step and who was responsible for it. The initia
   decide who owns a record or whether the write is allowed.
 
 Landed: docs only. No code in this repository changes.
+
+## Addendum (2026-12-23, an agent steers by grant)
+
+Settles the second open item of the attribution addendum: how an agent's own credential gets write access to a record a
+person owns. The Decision and the earlier addenda stand. The first open item (what the session is) stays open.
+
+### Decided
+
+1. **A record has one owner and any number of editors.** The owner is the person the record is for. An editor may steer
+   it: answer, decide, continue and finish. Only the owner deletes it or changes who has access.
+2. **There are three ways to drive a record, and the owner is the same in all of them.**
+
+   | Mode | Actor | On behalf of | What allows it |
+   |---|---|---|---|
+   | The person steers | the person | nobody | they own it, or are an editor |
+   | An agent carries out the person's decision | the agent | the person | a delegated token (first addendum) |
+   | An agent steers by its own judgement | the agent | nobody | the agent's own credential and an editor grant |
+
+   The third mode is new here. It does not replace the second. A call made with the agent's own credential is never
+   recorded as on behalf of a person because the caller says so.
+3. **A grant names the agent's immutable `actor_id`,** never a scope, a display name or an email.
+4. **A matching scope gives an agent nothing.** An agent's credential reaches a record only through a grant on that
+   record. Otherwise every credential made under one id reaches every record of that id.
+5. **An agent starts a record for a person only by presenting that person's token.** An agent's word, or a user id in
+   the request, is never enough. The call that creates the record proves both identities: the agent's own credential
+   says who acts, and the person's token says who owns. The server verifies both, sets the person as owner, keeps the
+   agent as actor and gives the agent an editor grant on that one record, in one commit. A delegated token (first
+   addendum) proves both in one token and is accepted in place of the pair once apps can verify it. The rule is the
+   same through an API, an app page or a chat channel: work started for a person is started with that person's proof.
+   - The person's token is used for that one call. It is never stored, logged or passed on, and steering does not use
+     it: from then on the agent uses its own credential and its grant.
+   - This narrows rule 1 of the Decision: an agent may present a person's token to start work for them. It still never
+     uses one as its own identity. A delegated token is preferred, because a person's full token allows everything that
+     person can do.
+6. **An agent working for itself owns what it creates** and gets an editor grant on it the same way. No second token applies.
+7. **Revocation takes effect on the agent's next call.** The owner removes the grant, which ends access to that record.
+   Revoking the person's token stops the agent from starting anything new for them; it does not end grants already
+   given, so an app lets an owner remove an agent from all their records at once. A turn of the app's own agent that is
+   already running finishes: it is bound to one record and does not act as the revoked agent.
+8. **An agent never gives, widens or restores access,** including its own.
+9. **Two agents can work on one record.** One asks and another answers, for a person who owns the result. Each has its
+   own grant and is named on its own actions. An agent that asks needs a grant role that cannot decide, so that no agent
+   approves its own questions. That role is reserved here and is not specified yet.
+
+### Where the code goes
+
+Naming an owner separately from the actor belongs in the state library now: no app can do it alone
+([domain-state#122](https://github.com/datacrew-space/domain-state/issues/122)). Grants and the two-token start begin in
+the first app that needs them, in one module with no app-specific imports. They move to the state library when a second
+app agrees to use them. An app whose grants only narrow a wider role is not yet that second app: here a grant gives
+access where there was none.
+
+### Consequences
+
+- An agent credential minted under a person's id loses access to that person's records. Rule 1 of the Decision already
+  forbids such credentials.
+- A role is still fixed before a record is loaded, so this covers agents as editors. A person as editor of another
+  person's record needs a role worked out per record, which the state library does not have.
+
+Landed: docs only. No code in this repository changes.
