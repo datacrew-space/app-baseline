@@ -61,7 +61,9 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 - Every workflow file the scaffold has exists (`ci.yml`, `claude-code-review.yml`).
 - Every `uses:` of `ci-workflows` (job level or step level; owner and repository are compared without regard
   to case) and every `tooling-ref` is one and the same 40-character commit. A branch or tag is drift, and so
-  are two different commits. A repo's pin that is not the scaffold's is drift too (see "Staying in sync").
+  are two different commits, and so is a `tooling-ref` that differs from the `uses:` of its own job. A commit that
+  differs from the scaffold's is not drift: the check has no network and cannot tell newer from older, so a repo
+  bumped by Renovate stays green. Staleness is reported elsewhere.
 - Each caller passes the inputs this repo requires of it. Requiring `tooling-ref` is this repo's policy, so
   the tooling is pinned with the workflow (the shared Python workflow itself defaults it to empty). The inputs are
   `tooling-ref` and, for the review loop, `infisical-domain`, `infisical-project-slug` and the two
@@ -69,13 +71,17 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 - `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared `select-runner.yml`
   with `tooling-ref`, `trusted-runs-on: ${{ vars.CI_RUNS_ON }}` and
   `trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}` exactly. A job of that name calling anything else is judged
-  like any other job.
+  like any other job. The selector may also pass `select-runs-on: ${{ vars.CI_RUNS_ON }}`, the pool the selector job
+  itself runs on (ci-workflows uses it only for a private repository); it is optional, so a repo without it is not drift.
 - Every job that runs code, in any workflow file (only the `ci-ok` of `ci.yml` is exempt), takes its runner from the
   selector (`runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}` and `needs: runner`) or is plain `ubuntu-latest`.
   A job with `uses:` (shared, local or third-party reusable workflow) that has `with.runs-on` passes
   `${{ needs.runner.outputs.runs-on }}` and needs `runner`, or `'"ubuntu-latest"'`; `python-ci.yml` and
   `claude-code-review.yml` must pass it. `vars.CI_RUNS_ON` and a `self-hosted` label appear
-  nowhere else in a workflow file; only the selector's `trusted-runs-on` reads the variable.
+  nowhere else in a workflow file; only the selector's `trusted-runs-on` and `select-runs-on` read the variable, and
+  `select-runs-on` only as exactly `${{ vars.CI_RUNS_ON }}` on the selector job, never in a `runs-on`.
+- `pr-title.yml` is optional (the scaffold carries it on the hosted `'"ubuntu-latest"'`). A repo that copied
+  ci-workflows' example, which sets `runs-on` from `vars.CI_RUNS_ON`, must use the hosted label instead.
 - `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (the app profile; a library stays hosted) with exactly `if: always()`, lists every other job in
   `needs` (so the selector too), and has a step that fails when the selector did not succeed or a needed job
   failed or was cancelled, over `needs.*.result`. There is no hand-kept result list, so a job added to `needs`
@@ -155,7 +161,6 @@ only prints a `note:`. Add `--require-ci-apps` to make a missing caller an error
 The scaffold is the source. `ci_conformance.py` compares a checkout's three CI app callers
 (`claude-code-review.yml`, `dispatch-ready-issues.yml`, `ready-when-green.yml`) with it, as parsed YAML (not text):
 
-- the pin: the commit of every `uses:` and `tooling-ref` against the scaffold's;
 - each job's `if` (the gate) and `needs`, the triggers (`on:`, with its events and their types), the names of the
   `with` inputs and the secrets (`secrets: inherit` passes any), and the values of `secret-source` and `ci-check`;
 - a job or trigger that is missing, or one the scaffold does not have.
@@ -187,16 +192,15 @@ A repo allows a difference in `.github/ci-app-deviations.yml`, a list. Each entr
   reason: Opt-in review until the secrets are set.
 ```
 
-`field` is `pin`, `on.<event>`, `jobs.<job>` (the job as a whole: value `absent` or `present`), `jobs.<job>.if`,
+`field` is `on.<event>`, `jobs.<job>` (the job as a whole: value `absent` or `present`), `jobs.<job>.if`,
 `jobs.<job>.needs`, `jobs.<job>.with.<input>` or `jobs.<job>.secrets.<NAME>`. `value` is the repo's side: its
-`if`, the commit for `pin`, the rendered trigger for `on.<event>`, `absent` for something the repo lacks, `present`
+`if`, the rendered trigger for `on.<event>`, `absent` for something the repo lacks, `present`
 for an extra job or secret. It is drift when an entry has an empty reason, a field or workflow that does not exist,
 other keys, or no difference to allow any more (remove it when the repo catches up). A file that is not YAML makes the
 check exit 2.
 
 The file can never allow: turning the dispatcher or ready-when-green on by default (their `if` must keep
-`vars.<NAME> == 'true'`), a `uses:` that calls another workflow, a `tooling-ref` that differs from the `uses:` pin (use
-`pin`, which moves both), a ref that is not a 40-character commit, or `allowed-bots` with a wildcard.
+`vars.<NAME> == 'true'`), a `uses:` that calls another workflow, a `tooling-ref` that differs from the `uses:` pin, a ref that is not a 40-character commit, or `allowed-bots` with a wildcard.
 
 ### The library profile
 
@@ -223,8 +227,10 @@ are never drift.
 ## Bumping the pin
 
 Choose a reviewed commit of `ci-workflows`, replace it in every `uses:` and `tooling-ref` of the repo's
-workflow files in one pull request, run the check, and update `scaffold/app/` here in the same way so new
-repos start from the current pin.
+workflow files in one pull request, and run the check. A repo may sit on a different commit from the scaffold's
+(Renovate bumps it); what the check requires is that all its pins are one 40-character commit and each
+`tooling-ref` equals the `uses:` of its own job. Update `scaffold/app/` and `scaffold/library/` in their own
+pull request so new repos start from a current pin; they need not equal this repo's own callers.
 
 ## The node starter
 

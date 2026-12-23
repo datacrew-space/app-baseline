@@ -122,7 +122,7 @@ def test_gate_step_check_rejects_and_exit_0_and_continue_on_error():
         assert _gate_step_problems({"steps": [broken]}), name
 
 
-def test_scaffold_carries_the_same_pin_as_this_repo():
+def test_this_repo_and_each_scaffold_carry_one_pin_each():
     commit = re.compile(r"datacrew-space/ci-workflows/\.github/workflows/[\w.-]+@([0-9a-f]{40})")
 
     def pins(directory: Path) -> set[str]:
@@ -131,8 +131,10 @@ def test_scaffold_carries_the_same_pin_as_this_repo():
             found.update(commit.findall(path.read_text(encoding="utf-8")))
         return found
 
+    # Each side carries one commit; they need not be the same one (Renovate bumps this repo's callers).
     assert len(pins(ROOT)) == 1
-    assert pins(ROOT / "scaffold" / "app") == pins(ROOT)
+    assert len(pins(ROOT / "scaffold" / "app")) == 1
+    assert len(pins(ROOT / "scaffold" / "library")) == 1
 
 
 SCAFFOLD = ROOT / "scaffold" / "app"
@@ -198,7 +200,7 @@ def test_gate_outcome_for_each_runner_and_job_result(runner, other, expected):
     )
 
 
-APP_CALLER_FILES = ("dispatch-ready-issues.yml", "ready-when-green.yml", "auto-merge.yml")
+APP_CALLER_FILES = ("dispatch-ready-issues.yml", "ready-when-green.yml", "auto-merge.yml", "pr-title.yml")
 
 
 def jobs_text(text: str) -> list[str]:
@@ -212,7 +214,7 @@ def _wiring_problems(directory: Path) -> list[str]:
         text = path.read_text(encoding="utf-8")
         jobs = yaml.safe_load(text)["jobs"]
         if path.name in APP_CALLER_FILES:
-            # Holds a write token: a fixed GitHub-hosted label, never the selector (which could answer self-hosted).
+            # Holds a write token (pr-title: reads only the title): a fixed GitHub-hosted label, never the selector.
             for name, job in jobs.items():
                 where = job["with"].get("runs-on")
                 if where not in ('"ubuntu-24.04"', '"ubuntu-latest"') or "runner" in str(job.get("needs")):
@@ -240,7 +242,9 @@ def _wiring_problems(directory: Path) -> list[str]:
                 problems.append(f"{path.name}: job {name} runs on {where!r}")
         code = "\n".join(
             line
-            for line in text.replace("trusted-runs-on: ${{ vars.CI_RUNS_ON }}", "").splitlines()
+            for line in text.replace("trusted-runs-on: ${{ vars.CI_RUNS_ON }}", "")
+            .replace("select-runs-on: ${{ vars.CI_RUNS_ON }}", "")
+            .splitlines()
             if not line.lstrip().startswith("#")
         )
         if "CI_RUNS_ON" in code or "self-hosted" in code:
@@ -379,7 +383,7 @@ def test_scaffold_review_caller_allows_the_two_app_bots():
 
 def test_scaffold_pins_the_commit_with_the_on_by_default_reviewer():
     text = (SCAFFOLD / ".github" / "workflows" / "claude-code-review.yml").read_text(encoding="utf-8")
-    assert text.count("bf6614864af505d3f3a7f8a61814cca637b3fbb8") == 4  # pragma: allowlist secret
+    assert text.count("5a8a6f5e65986cdc1fcc5b866fe32f925335fbe4") == 4  # pragma: allowlist secret
 
 
 def test_scaffold_app_callers_stay_off_unless_true():

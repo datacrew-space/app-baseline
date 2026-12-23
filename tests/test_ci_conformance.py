@@ -673,3 +673,147 @@ def test_review_gate_is_read_only_from_the_job_that_calls_the_shared_review(inst
     assert "job `review` gate is not recognised" in _review_gate_drift(instance)
     assert "job `runner`" not in _review_gate_drift(instance)
     assert "review-off-notice" not in _review_gate_drift(instance)
+
+
+# --- the optional pr-title caller ----------------------------------------------------------------------------------
+
+PR_TITLE = "pr-title.yml"
+EXAMPLE_RUNS_ON = "'${{ vars.CI_RUNS_ON || '\"ubuntu-latest\"' }}'"
+
+
+def test_fresh_instance_carries_the_pr_title_caller_and_has_no_drift(instance):
+    assert _wf(instance, PR_TITLE).is_file()
+    assert check(instance) == []
+
+
+def test_a_repo_without_the_pr_title_caller_is_not_drift(instance):
+    _wf(instance, PR_TITLE).unlink()
+    assert check(instance) == []
+
+
+def test_pr_title_caller_that_takes_the_runner_from_the_variable_is_drift(instance):
+    """ci-workflows' own example puts `vars.CI_RUNS_ON` in `runs-on`; the by-actor rule rejects that."""
+    _edit(instance, PR_TITLE, "runs-on: '\"ubuntu-latest\"'", "runs-on: ${{ vars.CI_RUNS_ON || '\"ubuntu-latest\"' }}")
+    text = _differences(check(instance), ".github/workflows/pr-title.yml")
+    assert "does not take its runner from the selector" in text
+    assert "names `CI_RUNS_ON`" in text
+
+
+def test_pr_title_caller_pin_is_checked_with_the_others(instance):
+    _edit(instance, PR_TITLE, "pr-title.yml@", "pr-title.yml@main #")
+    assert "is not a 40-character commit" in _differences(check(instance), ".github/workflows/pr-title.yml")
+
+
+# --- a pin that is not the scaffold's -----------------------------------------------------------------------------
+
+OTHER_SHA = "2" * 40
+
+
+def _repin_all(repo: Path, new: str) -> None:
+    for path in (repo / ".github" / "workflows").glob("*.yml"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r"(?<=[@ ])[0-9a-f]{40}\b", new, text), encoding="utf-8", newline="\n")
+
+
+def test_every_pin_moved_to_another_commit_is_not_drift(instance):
+    _repin_all(instance, OTHER_SHA)
+    assert OTHER_SHA in _wf(instance, "ci.yml").read_text(encoding="utf-8")
+    assert check(instance) == []
+
+
+def test_a_short_sha_is_drift(instance):
+    _repin_all(instance, OTHER_SHA[:7])
+    assert "is not a 40-character commit" in _differences(check(instance), ".github/workflows/ci.yml")
+
+
+def test_tooling_ref_that_differs_from_the_uses_of_its_own_job_is_named(instance):
+    _edit(instance, "ci.yml", "      tooling-ref: ", f"      tooling-ref: {OTHER_SHA} #")
+    texts = _differences(check(instance), ".github/workflows/ci.yml")
+    assert "`tooling-ref`" in texts and "differs from the `uses:` pin of its own job" in texts
+
+
+def test_tooling_ref_that_differs_is_named_in_a_file_that_is_not_the_scaffolds(tmp_path):
+    """Job `b` disagrees with itself; the rule names it by job, not only as one more pin."""
+    repo = tmp_path / "repo"
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    path = repo / ".github" / "workflows" / "x.yml"
+    path.write_text(
+        "jobs:\n  a:\n    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@"
+        + "1" * 40
+        + "\n    with:\n      tooling-ref: "
+        + "1" * 40
+        + "\n  b:\n    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@"
+        + "1" * 40
+        + "\n    with:\n      tooling-ref: "
+        + OTHER_SHA
+        + "\n",
+        encoding="utf-8",
+    )
+    assert "differs from the `uses:` pin of its own job" in _differences(check(repo), ".github/workflows/x.yml")
+
+
+def test_files_each_consistent_but_on_different_commits_are_drift(instance):
+    path = _wf(instance, "claude-code-review.yml")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(r"(?<=[@ ])[0-9a-f]{40}\b", OTHER_SHA, text), encoding="utf-8", newline="\n")
+    texts = " | ".join(d.difference for d in check(instance))
+    assert "differs from the other pin(s)" in texts
+
+
+# --- `select-runs-on`: the selector job's own pool -----------------------------------------------------------------
+
+SELECT_RUNS_ON = "select-runs-on: ${{ vars.CI_RUNS_ON }}"
+CI_ONLY = ".github/workflows/ci.yml"
+REVIEW_FILE = "claude-code-review.yml"
+REVIEW_PATH = ".github/workflows/claude-code-review.yml"
+
+
+@pytest.mark.parametrize("file", ["ci.yml", "claude-code-review.yml"])
+def test_scaffold_selector_passes_its_own_pool_and_conforms(instance, file):
+    assert SELECT_RUNS_ON in _wf(instance, file).read_text(encoding="utf-8")
+    assert check(instance) == []
+
+
+def test_selector_without_select_runs_on_is_not_drift(instance):
+    """A repo adopted before the input existed stays green."""
+    _edit(instance, "ci.yml", f"      {SELECT_RUNS_ON}\n", "")
+    assert check(instance) == []
+
+
+def test_variable_as_a_jobs_runs_on_is_still_drift(instance):
+    _edit(
+        instance,
+        "ci.yml",
+        "runs-on: ${{ fromJSON(needs.runner.outputs.runs-on || '\"ubuntu-latest\"') }}",
+        "runs-on: ${{ vars.CI_RUNS_ON }}",
+    )
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)
+
+
+def test_variable_as_a_shared_jobs_runs_on_input_is_still_drift(instance):
+    _edit(instance, REVIEW_FILE, "runs-on: ${{ needs.runner.outputs.runs-on }}", "runs-on: ${{ vars.CI_RUNS_ON }}")
+    text = _differences(check(instance), REVIEW_PATH)
+    assert "names `CI_RUNS_ON`" in text and "does not take its runner from the selector" in text
+
+
+def test_select_runs_on_on_a_job_that_is_not_the_selector_is_drift(instance):
+    _edit(
+        instance,
+        REVIEW_FILE,
+        "runs-on: ${{ needs.runner.outputs.runs-on }}",
+        f"runs-on: ${{{{ needs.runner.outputs.runs-on }}}}\n      {SELECT_RUNS_ON}",
+    )
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), REVIEW_PATH)
+
+
+@pytest.mark.parametrize(
+    "value", ['\'["self-hosted","linux"]\'', "${{ vars.CI_RUNS_ON || 'x' }}", "${{ vars.CI_RUNS_ON_OTHER }}"]
+)
+def test_selector_select_runs_on_that_is_not_exactly_the_variable_is_drift(instance, value):
+    _edit(instance, "ci.yml", SELECT_RUNS_ON, f"select-runs-on: {value}")
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)
+
+
+def test_select_runs_on_on_a_job_named_runner_that_is_not_the_selector_is_drift(instance):
+    _edit(instance, "ci.yml", "select-runner.yml@", "python-ci.yml@")
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)

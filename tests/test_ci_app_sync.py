@@ -104,10 +104,10 @@ def test_secrets_inherit_is_in_sync(instance):
 # --- what is compared: one negative per rule ----------------------------------------------------------------------
 
 
-def test_a_pin_that_is_not_the_scaffolds_is_drift(instance):
+def test_a_pin_that_is_not_the_scaffolds_is_not_drift(instance):
+    """The check has no network, so it cannot tell newer from older; staleness is reported elsewhere."""
     _repin(instance)
-    assert {(f, field) for f, field in _fields(instance)} >= {(REVIEW, "pin"), (DISPATCH, "pin"), (READY, "pin")}
-    assert OTHER in _texts(instance)
+    assert check(instance, require_apps=True) == []
 
 
 def test_a_review_gate_that_is_not_the_scaffolds_is_drift(instance):
@@ -291,10 +291,11 @@ def test_an_empty_deviations_file_allows_nothing(instance):
     assert check(instance) == []
 
 
-def test_a_lagging_pin_can_be_allowed_per_workflow(instance):
+def test_a_pin_entry_matches_no_difference_any_more(instance):
+    """A repo's existing `field: pin` entry reports itself as stale: the pin is no longer compared."""
     _repin(instance)
-    _deviate(instance, *(_entry(name, "pin", OTHER, "bump pending") for name in (REVIEW, DISPATCH, READY)))
-    assert check(instance) == []
+    _deviate(instance, _entry(REVIEW, "pin", OTHER, "bump pending"))
+    assert "matches no difference: remove it" in _texts(instance)
 
 
 def test_an_unpinned_ref_can_never_be_allowed(instance):
@@ -310,12 +311,12 @@ def test_a_branch_pin_in_the_file_is_still_drift_with_an_entry(instance):
 
 def test_uses_and_tooling_ref_cannot_be_split_by_an_entry(instance):
     _deviate(instance, _entry(REVIEW, "jobs.review.with.tooling-ref", OTHER))
-    assert "follows the pin" in _texts(instance)
+    assert "follows the `uses:` pin" in _texts(instance)
     _repin_review_tooling_only = _edit
     _repin_review_tooling_only(
         instance,
         REVIEW,
-        "tooling-ref: bf6614864af505d3f3a7f8a61814cca637b3fbb8\n      infisical-domain",
+        "tooling-ref: 5a8a6f5e65986cdc1fcc5b866fe32f925335fbe4\n      infisical-domain",
         f"tooling-ref: {OTHER}\n      infisical-domain",
     )
     assert "pin" in _texts(instance) and "differs from the other pin" in _texts(instance)
