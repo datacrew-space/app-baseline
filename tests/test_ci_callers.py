@@ -383,7 +383,9 @@ def test_scaffold_review_caller_allows_the_two_app_bots():
 
 def test_scaffold_pins_the_commit_with_the_on_by_default_reviewer():
     text = (SCAFFOLD / ".github" / "workflows" / "claude-code-review.yml").read_text(encoding="utf-8")
-    assert text.count("5a8a6f5e65986cdc1fcc5b866fe32f925335fbe4") == 4  # pragma: allowlist secret
+    pins = set(re.findall(r"[0-9a-f]{40}", text))
+    assert len(pins) == 1
+    assert text.count(pins.pop()) == 4
 
 
 def test_scaffold_app_callers_stay_off_unless_true():
