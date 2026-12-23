@@ -231,9 +231,12 @@ person owns. The Decision and the earlier addenda stand. The first open item (wh
    given, so an app lets an owner remove an agent from all their records at once. A turn of the app's own agent that is
    already running finishes: it is bound to one record and does not act as the revoked agent.
 8. **An agent never gives, widens or restores access,** including its own.
-9. **Two agents can work on one record.** One asks and another answers, for a person who owns the result. Each has its
-   own grant and is named on its own actions. An agent that asks needs a grant role that cannot decide, so that no agent
-   approves its own questions. That role is reserved here and is not specified yet.
+9. **A grant never reaches further than its owner.** Where a record sits in something wider, such as a collection, the
+   agent's access is capped by the owner's current role there. A person who loses that role loses it for their agents
+   too.
+10. **Two agents can work on one record.** One asks and another answers, for a person who owns the result. Each has its
+    own grant and is named on its own actions. An agent that asks needs a grant role that cannot decide, so that no agent
+    approves its own questions. That role is reserved here and is not specified yet.
 
 ### Where the code goes
 
@@ -247,6 +250,8 @@ access where there was none.
 
 - An agent credential minted under a person's id loses access to that person's records. Rule 1 of the Decision already
   forbids such credentials.
+- An app where agents already get in by matching scope moves over on its own schedule. Its agents need a way to present
+  the person's token, and its existing records need grants, before it stops accepting the scope match.
 - A role is still fixed before a record is loaded, so this covers agents as editors. A person as editor of another
   person's record needs a role worked out per record, which the state library does not have.
 
