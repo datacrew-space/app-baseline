@@ -15,6 +15,19 @@ overrides).
 Each file also runs directly, for example `node lint.mjs ...`. `design-propose` uses
 `templates/tokens.json` as its default template.
 
+## Light and dark
+
+A colour token can carry a second value for the dark theme:
+
+```json
+"ink": { "$value": "#242424", "$extensions": { "app-baseline.dark": "#eeeeee" } }
+```
+
+`design-tokens-to-css` writes it as `light-dark(#242424, #eeeeee)` and adds `color-scheme: light dark` to the block, so
+the page follows the reader's setting. Either value can be an alias. The token's `$type`, its own or its group's, must
+be `color`. A file with no dark value gives the same CSS as before. To force one theme, set the scheme on the root
+after the generated block, for example `:root[data-theme="dark"] { color-scheme: dark; }`.
+
 ## Develop
 
 ```
