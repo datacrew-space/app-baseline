@@ -313,10 +313,11 @@ def test_uses_and_tooling_ref_cannot_be_split_by_an_entry(instance):
     _deviate(instance, _entry(REVIEW, "jobs.review.with.tooling-ref", OTHER))
     assert "follows the `uses:` pin" in _texts(instance)
     _repin_review_tooling_only = _edit
+    pin = re.search(r"tooling-ref: ([0-9a-f]{40})", _path(instance, REVIEW).read_text(encoding="utf-8"))
     _repin_review_tooling_only(
         instance,
         REVIEW,
-        "tooling-ref: 5a8a6f5e65986cdc1fcc5b866fe32f925335fbe4\n      infisical-domain",
+        f"tooling-ref: {pin.group(1)}\n      infisical-domain",
         f"tooling-ref: {OTHER}\n      infisical-domain",
     )
     assert "pin" in _texts(instance) and "differs from the other pin" in _texts(instance)
