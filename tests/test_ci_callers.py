@@ -122,7 +122,7 @@ def test_gate_step_check_rejects_and_exit_0_and_continue_on_error():
         assert _gate_step_problems({"steps": [broken]}), name
 
 
-def test_scaffold_carries_the_same_pin_as_this_repo():
+def test_this_repo_and_each_scaffold_carry_one_pin_each():
     commit = re.compile(r"datacrew-space/ci-workflows/\.github/workflows/[\w.-]+@([0-9a-f]{40})")
 
     def pins(directory: Path) -> set[str]:
@@ -131,8 +131,10 @@ def test_scaffold_carries_the_same_pin_as_this_repo():
             found.update(commit.findall(path.read_text(encoding="utf-8")))
         return found
 
+    # Each side carries one commit; they need not be the same one (Renovate bumps this repo's callers).
     assert len(pins(ROOT)) == 1
-    assert pins(ROOT / "scaffold" / "app") == pins(ROOT)
+    assert len(pins(ROOT / "scaffold" / "app")) == 1
+    assert len(pins(ROOT / "scaffold" / "library")) == 1
 
 
 SCAFFOLD = ROOT / "scaffold" / "app"

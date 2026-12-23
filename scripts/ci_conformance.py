@@ -6,7 +6,9 @@ list means the callers conform. What it requires, compared with the scaffold:
 - every workflow file the scaffold has exists under `.github/workflows/`;
 - every job-level and step-level `uses:` of `datacrew-space/ci-workflows` (owner and repository compared
   without regard to case) and every `tooling-ref` in the checkout names one and the same 40-character commit
-  (a branch or tag is drift, and so are two different commits);
+  (a branch, tag or short SHA is drift, and so are two different commits, and a `tooling-ref` that differs from
+  the `uses:` of its own job). Which commit it is is not checked: the check has no network, so it cannot tell
+  newer from older, and a commit other than the scaffold's is not drift;
 - each caller job passes the inputs this repo requires of it (see REQUIRED_INPUTS), and the review caller
   passes both Infisical secrets, by name or with `secrets: inherit`;
 - `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared
@@ -44,7 +46,7 @@ list means the callers conform. What it requires, compared with the scaffold:
   `title` job passes the hosted `'"ubuntu-latest"'` (or the selector's output when the file has a `runner` job) and
   names neither `CI_RUNS_ON` nor a self-hosted label in `runs-on`;
 - the three CI app callers (`claude-code-review.yml`, `dispatch-ready-issues.yml`, `ready-when-green.yml`) are also
-  compared, as parsed YAML, with the scaffold's: the pin (the commit differs from the scaffold's), each job's `if`
+  compared, as parsed YAML, with the scaffold's: each job's `if`
   and `needs`, the triggers, the `with` inputs (names; the values of `secret-source` and `ci-check`) and the secret
   names. Values meant to vary per repo (runner, commands, Infisical values, `tooling-ref`, `allowed-bots`) are not
   compared beyond the rules above. `ready-when-green.yml` without `pull_request_target` is compared with the
@@ -387,9 +389,18 @@ def _check_job(display: str, name: str, job: dict, pins: dict[str, set[tuple[str
     _note_pin(pins, display, ref, "uses")
     inputs = job.get("with") or {}
     secrets = job.get("secrets") or {}
+    drift: list[Drift] = []
     if "tooling-ref" in inputs:
-        _note_pin(pins, display, str(inputs["tooling-ref"]), "tooling-ref")
-    drift = [
+        tooling = str(inputs["tooling-ref"])
+        _note_pin(pins, display, tooling, "tooling-ref")
+        if tooling != ref and SHA.fullmatch(ref) and SHA.fullmatch(tooling):
+            drift.append(
+                Drift(
+                    display,
+                    f"job `{name}` `tooling-ref` pin {tooling} differs from the `uses:` pin of its own job {ref}",
+                )
+            )
+    drift += [
         Drift(display, f"job `{name}` calls {target} without input `{key}`")
         for key in REQUIRED_INPUTS.get(target, ())
         if key not in inputs
@@ -590,23 +601,6 @@ def _event_configs(workflow: dict) -> dict[str, str]:
     return {}
 
 
-def _job_pins(workflow: dict) -> set[str]:
-    """Every ci-workflows ref and `tooling-ref` of a file."""
-    refs: set[str] = set()
-    for job in _jobs(workflow).values():
-        match = USES.match(str(job.get("uses", "")))
-        if match is not None:
-            refs.add(match.group(2))
-        inputs = job.get("with")
-        if isinstance(inputs, dict) and "tooling-ref" in inputs:
-            refs.add(str(inputs["tooling-ref"]))
-        for step in job.get("steps") or []:
-            step_match = USES.match(str(step.get("uses", ""))) if isinstance(step, dict) else None
-            if step_match is not None:
-                refs.add(step_match.group(2))
-    return refs
-
-
 def _target(job: dict) -> str | None:
     match = USES.match(str(job.get("uses", "")))
     return match.group(1).lower().removeprefix(WORKFLOW_PATH) if match is not None else None
@@ -744,13 +738,6 @@ def _compare_workflow(file: str, repo_workflow: dict, scaffold_workflow: dict) -
         found.append(Difference(file, f"jobs.{name}", PRESENT, f"job `{name}` is not in the scaffold"))
     for name in sorted(set(repo_jobs) & set(scaffold_jobs)):
         found += _compare_job(file, name, repo_jobs[name], scaffold_jobs[name])
-    repo_pins, scaffold_pins = _job_pins(repo_workflow), _job_pins(scaffold_workflow)
-    if len(repo_pins) == 1 and len(scaffold_pins) == 1:
-        (repo_pin,), (scaffold_pin,) = repo_pins, scaffold_pins
-        if SHA.fullmatch(repo_pin) and repo_pin != scaffold_pin:
-            found.append(
-                Difference(file, "pin", repo_pin, f"pinned to {repo_pin}, the scaffold's pin is {scaffold_pin}")
-            )
     return found
 
 
@@ -776,7 +763,7 @@ def _never_allowed(workflow: str, field: str, value: str) -> str | None:
     if field == "pin" and not SHA.fullmatch(value):
         return "an unpinned ref is never allowed"
     if re.fullmatch(r"jobs\.[\w-]+\.with\.tooling-ref", field):
-        return "`tooling-ref` follows the pin; use field `pin`"
+        return "`tooling-ref` follows the `uses:` pin of its own job and is never a deviation"
     if re.fullmatch(r"jobs\.[\w-]+\.with\.allowed-bots", field) and any("*" in bot for bot in value.split(",")):
         return "`allowed-bots` with a wildcard is never allowed"
     if workflow in APP_ENABLE_VARIABLE and re.fullmatch(r"jobs\.[\w-]+\.if", field):

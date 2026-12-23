@@ -61,7 +61,9 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 - Every workflow file the scaffold has exists (`ci.yml`, `claude-code-review.yml`).
 - Every `uses:` of `ci-workflows` (job level or step level; owner and repository are compared without regard
   to case) and every `tooling-ref` is one and the same 40-character commit. A branch or tag is drift, and so
-  are two different commits. A repo's pin that is not the scaffold's is drift too (see "Staying in sync").
+  are two different commits, and so is a `tooling-ref` that differs from the `uses:` of its own job. A commit that
+  differs from the scaffold's is not drift: the check has no network and cannot tell newer from older, so a repo
+  bumped by Renovate stays green. Staleness is reported elsewhere.
 - Each caller passes the inputs this repo requires of it. Requiring `tooling-ref` is this repo's policy, so
   the tooling is pinned with the workflow (the shared Python workflow itself defaults it to empty). The inputs are
   `tooling-ref` and, for the review loop, `infisical-domain`, `infisical-project-slug` and the two
@@ -155,7 +157,6 @@ only prints a `note:`. Add `--require-ci-apps` to make a missing caller an error
 The scaffold is the source. `ci_conformance.py` compares a checkout's three CI app callers
 (`claude-code-review.yml`, `dispatch-ready-issues.yml`, `ready-when-green.yml`) with it, as parsed YAML (not text):
 
-- the pin: the commit of every `uses:` and `tooling-ref` against the scaffold's;
 - each job's `if` (the gate) and `needs`, the triggers (`on:`, with its events and their types), the names of the
   `with` inputs and the secrets (`secrets: inherit` passes any), and the values of `secret-source` and `ci-check`;
 - a job or trigger that is missing, or one the scaffold does not have.
@@ -187,16 +188,15 @@ A repo allows a difference in `.github/ci-app-deviations.yml`, a list. Each entr
   reason: Opt-in review until the secrets are set.
 ```
 
-`field` is `pin`, `on.<event>`, `jobs.<job>` (the job as a whole: value `absent` or `present`), `jobs.<job>.if`,
+`field` is `on.<event>`, `jobs.<job>` (the job as a whole: value `absent` or `present`), `jobs.<job>.if`,
 `jobs.<job>.needs`, `jobs.<job>.with.<input>` or `jobs.<job>.secrets.<NAME>`. `value` is the repo's side: its
-`if`, the commit for `pin`, the rendered trigger for `on.<event>`, `absent` for something the repo lacks, `present`
+`if`, the rendered trigger for `on.<event>`, `absent` for something the repo lacks, `present`
 for an extra job or secret. It is drift when an entry has an empty reason, a field or workflow that does not exist,
 other keys, or no difference to allow any more (remove it when the repo catches up). A file that is not YAML makes the
 check exit 2.
 
 The file can never allow: turning the dispatcher or ready-when-green on by default (their `if` must keep
-`vars.<NAME> == 'true'`), a `uses:` that calls another workflow, a `tooling-ref` that differs from the `uses:` pin (use
-`pin`, which moves both), a ref that is not a 40-character commit, or `allowed-bots` with a wildcard.
+`vars.<NAME> == 'true'`), a `uses:` that calls another workflow, a `tooling-ref` that differs from the `uses:` pin, a ref that is not a 40-character commit, or `allowed-bots` with a wildcard.
 
 ### The library profile
 
@@ -223,8 +223,10 @@ are never drift.
 ## Bumping the pin
 
 Choose a reviewed commit of `ci-workflows`, replace it in every `uses:` and `tooling-ref` of the repo's
-workflow files in one pull request, run the check, and update `scaffold/app/` here in the same way so new
-repos start from the current pin.
+workflow files in one pull request, and run the check. A repo may sit on a different commit from the scaffold's
+(Renovate bumps it); what the check requires is that all its pins are one 40-character commit and each
+`tooling-ref` equals the `uses:` of its own job. Update `scaffold/app/` and `scaffold/library/` in their own
+pull request so new repos start from a current pin; they need not equal this repo's own callers.
 
 ## The node starter
 

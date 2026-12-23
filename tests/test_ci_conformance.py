@@ -702,3 +702,59 @@ def test_pr_title_caller_that_takes_the_runner_from_the_variable_is_drift(instan
 def test_pr_title_caller_pin_is_checked_with_the_others(instance):
     _edit(instance, PR_TITLE, "pr-title.yml@", "pr-title.yml@main #")
     assert "is not a 40-character commit" in _differences(check(instance), ".github/workflows/pr-title.yml")
+
+
+# --- a pin that is not the scaffold's -----------------------------------------------------------------------------
+
+OTHER_SHA = "2" * 40
+
+
+def _repin_all(repo: Path, new: str) -> None:
+    for path in (repo / ".github" / "workflows").glob("*.yml"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r"(?<=[@ ])[0-9a-f]{40}\b", new, text), encoding="utf-8", newline="\n")
+
+
+def test_every_pin_moved_to_another_commit_is_not_drift(instance):
+    _repin_all(instance, OTHER_SHA)
+    assert OTHER_SHA in _wf(instance, "ci.yml").read_text(encoding="utf-8")
+    assert check(instance) == []
+
+
+def test_a_short_sha_is_drift(instance):
+    _repin_all(instance, OTHER_SHA[:7])
+    assert "is not a 40-character commit" in _differences(check(instance), ".github/workflows/ci.yml")
+
+
+def test_tooling_ref_that_differs_from_the_uses_of_its_own_job_is_named(instance):
+    _edit(instance, "ci.yml", "      tooling-ref: ", f"      tooling-ref: {OTHER_SHA} #")
+    texts = _differences(check(instance), ".github/workflows/ci.yml")
+    assert "`tooling-ref`" in texts and "differs from the `uses:` pin of its own job" in texts
+
+
+def test_tooling_ref_that_differs_is_named_in_a_file_that_is_not_the_scaffolds(tmp_path):
+    """Job `b` disagrees with itself; the rule names it by job, not only as one more pin."""
+    repo = tmp_path / "repo"
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    path = repo / ".github" / "workflows" / "x.yml"
+    path.write_text(
+        "jobs:\n  a:\n    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@"
+        + "1" * 40
+        + "\n    with:\n      tooling-ref: "
+        + "1" * 40
+        + "\n  b:\n    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@"
+        + "1" * 40
+        + "\n    with:\n      tooling-ref: "
+        + OTHER_SHA
+        + "\n",
+        encoding="utf-8",
+    )
+    assert "differs from the `uses:` pin of its own job" in _differences(check(repo), ".github/workflows/x.yml")
+
+
+def test_files_each_consistent_but_on_different_commits_are_drift(instance):
+    path = _wf(instance, "claude-code-review.yml")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(r"(?<=[@ ])[0-9a-f]{40}\b", OTHER_SHA, text), encoding="utf-8", newline="\n")
+    texts = " | ".join(d.difference for d in check(instance))
+    assert "differs from the other pin(s)" in texts
