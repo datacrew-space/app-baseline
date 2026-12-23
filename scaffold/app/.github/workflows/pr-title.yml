@@ -20,7 +20,7 @@ permissions: {}
 
 jobs:
   title:
-    uses: datacrew-space/ci-workflows/.github/workflows/pr-title.yml@bf6614864af505d3f3a7f8a61814cca637b3fbb8
+    uses: datacrew-space/ci-workflows/.github/workflows/pr-title.yml@5a8a6f5e65986cdc1fcc5b866fe32f925335fbe4
     with:
       runs-on: '"ubuntu-latest"'
       # types: feat fix docs chore   # narrow or widen the allowed types

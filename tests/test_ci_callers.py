@@ -242,7 +242,9 @@ def _wiring_problems(directory: Path) -> list[str]:
                 problems.append(f"{path.name}: job {name} runs on {where!r}")
         code = "\n".join(
             line
-            for line in text.replace("trusted-runs-on: ${{ vars.CI_RUNS_ON }}", "").splitlines()
+            for line in text.replace("trusted-runs-on: ${{ vars.CI_RUNS_ON }}", "")
+            .replace("select-runs-on: ${{ vars.CI_RUNS_ON }}", "")
+            .splitlines()
             if not line.lstrip().startswith("#")
         )
         if "CI_RUNS_ON" in code or "self-hosted" in code:
@@ -381,7 +383,7 @@ def test_scaffold_review_caller_allows_the_two_app_bots():
 
 def test_scaffold_pins_the_commit_with_the_on_by_default_reviewer():
     text = (SCAFFOLD / ".github" / "workflows" / "claude-code-review.yml").read_text(encoding="utf-8")
-    assert text.count("bf6614864af505d3f3a7f8a61814cca637b3fbb8") == 4  # pragma: allowlist secret
+    assert text.count("5a8a6f5e65986cdc1fcc5b866fe32f925335fbe4") == 4  # pragma: allowlist secret
 
 
 def test_scaffold_app_callers_stay_off_unless_true():

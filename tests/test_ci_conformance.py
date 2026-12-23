@@ -758,3 +758,62 @@ def test_files_each_consistent_but_on_different_commits_are_drift(instance):
     path.write_text(re.sub(r"(?<=[@ ])[0-9a-f]{40}\b", OTHER_SHA, text), encoding="utf-8", newline="\n")
     texts = " | ".join(d.difference for d in check(instance))
     assert "differs from the other pin(s)" in texts
+
+
+# --- `select-runs-on`: the selector job's own pool -----------------------------------------------------------------
+
+SELECT_RUNS_ON = "select-runs-on: ${{ vars.CI_RUNS_ON }}"
+CI_ONLY = ".github/workflows/ci.yml"
+REVIEW_FILE = "claude-code-review.yml"
+REVIEW_PATH = ".github/workflows/claude-code-review.yml"
+
+
+@pytest.mark.parametrize("file", ["ci.yml", "claude-code-review.yml"])
+def test_scaffold_selector_passes_its_own_pool_and_conforms(instance, file):
+    assert SELECT_RUNS_ON in _wf(instance, file).read_text(encoding="utf-8")
+    assert check(instance) == []
+
+
+def test_selector_without_select_runs_on_is_not_drift(instance):
+    """A repo adopted before the input existed stays green."""
+    _edit(instance, "ci.yml", f"      {SELECT_RUNS_ON}\n", "")
+    assert check(instance) == []
+
+
+def test_variable_as_a_jobs_runs_on_is_still_drift(instance):
+    _edit(
+        instance,
+        "ci.yml",
+        "runs-on: ${{ fromJSON(needs.runner.outputs.runs-on || '\"ubuntu-latest\"') }}",
+        "runs-on: ${{ vars.CI_RUNS_ON }}",
+    )
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)
+
+
+def test_variable_as_a_shared_jobs_runs_on_input_is_still_drift(instance):
+    _edit(instance, REVIEW_FILE, "runs-on: ${{ needs.runner.outputs.runs-on }}", "runs-on: ${{ vars.CI_RUNS_ON }}")
+    text = _differences(check(instance), REVIEW_PATH)
+    assert "names `CI_RUNS_ON`" in text and "does not take its runner from the selector" in text
+
+
+def test_select_runs_on_on_a_job_that_is_not_the_selector_is_drift(instance):
+    _edit(
+        instance,
+        REVIEW_FILE,
+        "runs-on: ${{ needs.runner.outputs.runs-on }}",
+        f"runs-on: ${{{{ needs.runner.outputs.runs-on }}}}\n      {SELECT_RUNS_ON}",
+    )
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), REVIEW_PATH)
+
+
+@pytest.mark.parametrize(
+    "value", ['\'["self-hosted","linux"]\'', "${{ vars.CI_RUNS_ON || 'x' }}", "${{ vars.CI_RUNS_ON_OTHER }}"]
+)
+def test_selector_select_runs_on_that_is_not_exactly_the_variable_is_drift(instance, value):
+    _edit(instance, "ci.yml", SELECT_RUNS_ON, f"select-runs-on: {value}")
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)
+
+
+def test_select_runs_on_on_a_job_named_runner_that_is_not_the_selector_is_drift(instance):
+    _edit(instance, "ci.yml", "select-runner.yml@", "python-ci.yml@")
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)

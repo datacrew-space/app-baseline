@@ -71,13 +71,17 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
 - `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared `select-runner.yml`
   with `tooling-ref`, `trusted-runs-on: ${{ vars.CI_RUNS_ON }}` and
   `trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}` exactly. A job of that name calling anything else is judged
-  like any other job.
+  like any other job. The selector may also pass `select-runs-on: ${{ vars.CI_RUNS_ON }}`, the pool the selector job
+  itself runs on (ci-workflows uses it only for a private repository); it is optional, so a repo without it is not drift.
 - Every job that runs code, in any workflow file (only the `ci-ok` of `ci.yml` is exempt), takes its runner from the
   selector (`runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}` and `needs: runner`) or is plain `ubuntu-latest`.
   A job with `uses:` (shared, local or third-party reusable workflow) that has `with.runs-on` passes
   `${{ needs.runner.outputs.runs-on }}` and needs `runner`, or `'"ubuntu-latest"'`; `python-ci.yml` and
   `claude-code-review.yml` must pass it. `vars.CI_RUNS_ON` and a `self-hosted` label appear
-  nowhere else in a workflow file; only the selector's `trusted-runs-on` reads the variable.
+  nowhere else in a workflow file; only the selector's `trusted-runs-on` and `select-runs-on` read the variable, and
+  `select-runs-on` only as exactly `${{ vars.CI_RUNS_ON }}` on the selector job, never in a `runs-on`.
+- `pr-title.yml` is optional (the scaffold carries it on the hosted `'"ubuntu-latest"'`). A repo that copied
+  ci-workflows' example, which sets `runs-on` from `vars.CI_RUNS_ON`, must use the hosted label instead.
 - `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (the app profile; a library stays hosted) with exactly `if: always()`, lists every other job in
   `needs` (so the selector too), and has a step that fails when the selector did not succeed or a needed job
   failed or was cancelled, over `needs.*.result`. There is no hand-kept result list, so a job added to `needs`

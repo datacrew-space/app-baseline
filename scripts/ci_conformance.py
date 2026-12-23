@@ -14,13 +14,13 @@ list means the callers conform. What it requires, compared with the scaffold:
 - `ci.yml` and `claude-code-review.yml` each have a job named `runner` that calls the shared
   `select-runner.yml` with `tooling-ref`, `trusted-runs-on: ${{ vars.CI_RUNS_ON }}` and
   `trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}` exactly (a job of that name that calls anything else is
-  an ordinary job);
+  an ordinary job). It may also pass `select-runs-on: ${{ vars.CI_RUNS_ON }}`, the pool the selector job itself runs on;
 - every job that runs code (any file except the `ci-ok` of `ci.yml`) takes its runner from that selector
   (`runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}` and `needs: runner`) or is plain `ubuntu-latest`.
   A job with `uses:` (shared, local or third-party) that has `with.runs-on` passes
   `${{ needs.runner.outputs.runs-on }}` (and needs `runner`) or `'"ubuntu-latest"'`; `python-ci.yml` and
   `claude-code-review.yml` of ci-workflows must pass it. `vars.CI_RUNS_ON` and a `self-hosted` label appear
-  nowhere else in a workflow file (only as the selector's `trusted-runs-on`);
+  nowhere else in a workflow file (only as the selector's `trusted-runs-on` and `select-runs-on`, never in a `runs-on`);
 - `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (the app profile; a library stays hosted) with exactly `if: always()`, needs every other job
   (so the selector too), and has a step that fails when the selector did not succeed or a needed job failed or
   was cancelled, over `needs.*.result`, so no hand-kept result list can fall behind `needs`. That step's
@@ -82,6 +82,7 @@ SELECTOR_JOB = "runner"
 SELECTOR_TARGET = "select-runner.yml"
 SELECTOR_FILES = ("ci.yml", "claude-code-review.yml")
 SELECTOR_INPUTS = ("tooling-ref", "trusted-runs-on", "trusted-actors")
+SELECT_RUNS_ON = "${{ vars.CI_RUNS_ON }}"  # the one value the selector's own `select-runs-on` may take
 SELECTOR_VALUES = {
     "trusted-runs-on": "${{ vars.CI_RUNS_ON }}",
     "trusted-actors": "${{ vars.CI_TRUSTED_ACTORS || '[]' }}",
@@ -147,6 +148,7 @@ PRESENT = "present"
 # Inputs a repo may set that the scaffold only shows in a comment (or per variant): never required, never extra.
 OPTIONAL_INPUTS = frozenset(
     {
+        "select-runs-on",  # the selector job's own pool, see _check_no_direct_runner
         "responder-bot-login",
         "responder-bot-id",
         "base-branch",
@@ -358,13 +360,26 @@ def _check_hosted_only(
 
 
 def _check_no_direct_runner(display: str, workflow: dict) -> list[Drift]:
-    """`vars.CI_RUNS_ON` and a self-hosted label belong only in the selector's `trusted-runs-on`."""
+    """`vars.CI_RUNS_ON` and a self-hosted label belong only in the selector's `trusted-runs-on`, and its `select-runs-on`.
+
+    `select-runs-on` is the pool the selector job itself runs on (ci-workflows' `select-runner.yml` uses it only for a
+    private repository). It is allowed only on the job that calls `select-runner.yml`, and only as exactly
+    `${{ vars.CI_RUNS_ON }}`; anywhere else, including a job's `runs-on`, the variable is drift.
+    """
     stripped = copy.deepcopy(workflow)
     selector = (stripped.get("jobs") or {}).get(SELECTOR_JOB)
     if isinstance(selector, dict) and isinstance(selector.get("with"), dict):
         selector["with"].pop("trusted-runs-on", None)
+        if _is_selector(SELECTOR_JOB, selector) and _squash(selector["with"].get("select-runs-on")) == SELECT_RUNS_ON:
+            del selector["with"]["select-runs-on"]
     if DIRECT_RUNNER.search(json.dumps(stripped, default=str)):
-        return [Drift(display, "names `CI_RUNS_ON` or a self-hosted label outside the selector's `trusted-runs-on`")]
+        return [
+            Drift(
+                display,
+                "names `CI_RUNS_ON` or a self-hosted label outside the selector's `trusted-runs-on`"
+                f" and its `select-runs-on: {SELECT_RUNS_ON}`",
+            )
+        ]
     return []
 
 
