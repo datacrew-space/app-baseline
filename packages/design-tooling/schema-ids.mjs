@@ -5,6 +5,8 @@ export const CAPTURE_SCHEMA = "app-baseline.design-capture/1";
 export const COMPARISON_SCHEMA = "app-baseline.capture-comparison/1";
 export const PROPOSE_EVIDENCE_SCHEMA = "app-baseline.propose-evidence/1";
 export const PROPOSE_MARKER = "app-baseline.propose";
+/** The `$extensions` key on a colour token that holds its value in the dark theme. */
+export const DARK_VALUE = "app-baseline.dark";
 
 const CAPTURE_SCHEMA_SHAPE = /^[a-z0-9-]+\.design-capture\/1$/;
 const PROPOSE_MARKER_KEY_SHAPE = /^[a-z0-9-]+\.propose$/;
