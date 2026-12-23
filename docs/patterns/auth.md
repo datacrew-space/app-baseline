@@ -106,8 +106,11 @@ accepted as a departure.
 - The issuer does not yet check that `actor` is a registered agent user the person delegated to (ADR 0001 addendum),
   tracked in [app-baseline#109](https://github.com/datacrew-space/app-baseline/issues/109), which links to the issuer's repository. Until then, record the person's consent yourself.
 - Open, not decided: whether the session is the existing `agent_run_id` or a new field (a hunt is broader than one
-  run), and how the agent's own credential is granted write access to a scope a person owns. The grant must come from
-  the scope's owner or the system, never from a caller-supplied session id deciding the owner.
+  run).
+- How an agent gets access to a record a person owns is decided (ADR 0001, addendum of 2026-12-23): it starts one by
+  presenting the person's token beside its own credential, and steers it with its own credential and an editor grant on
+  that record. No shared library implements this yet; naming the owner separately from the actor is
+  [domain-state#122](https://github.com/datacrew-space/domain-state/issues/122).
 - The scaffold does not use `crew-auth` yet.
 - `crew-auth` is Python only. There is no Next.js client in the package, so a Next.js front end gets its
   token from the sign-in flow and sends it to a Python service that verifies it. Verifying inside Next.js is
