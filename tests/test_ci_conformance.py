@@ -673,3 +673,32 @@ def test_review_gate_is_read_only_from_the_job_that_calls_the_shared_review(inst
     assert "job `review` gate is not recognised" in _review_gate_drift(instance)
     assert "job `runner`" not in _review_gate_drift(instance)
     assert "review-off-notice" not in _review_gate_drift(instance)
+
+
+# --- the optional pr-title caller ----------------------------------------------------------------------------------
+
+PR_TITLE = "pr-title.yml"
+EXAMPLE_RUNS_ON = "'${{ vars.CI_RUNS_ON || '\"ubuntu-latest\"' }}'"
+
+
+def test_fresh_instance_carries_the_pr_title_caller_and_has_no_drift(instance):
+    assert _wf(instance, PR_TITLE).is_file()
+    assert check(instance) == []
+
+
+def test_a_repo_without_the_pr_title_caller_is_not_drift(instance):
+    _wf(instance, PR_TITLE).unlink()
+    assert check(instance) == []
+
+
+def test_pr_title_caller_that_takes_the_runner_from_the_variable_is_drift(instance):
+    """ci-workflows' own example puts `vars.CI_RUNS_ON` in `runs-on`; the by-actor rule rejects that."""
+    _edit(instance, PR_TITLE, "runs-on: '\"ubuntu-latest\"'", "runs-on: ${{ vars.CI_RUNS_ON || '\"ubuntu-latest\"' }}")
+    text = _differences(check(instance), ".github/workflows/pr-title.yml")
+    assert "does not take its runner from the selector" in text
+    assert "names `CI_RUNS_ON`" in text
+
+
+def test_pr_title_caller_pin_is_checked_with_the_others(instance):
+    _edit(instance, PR_TITLE, "pr-title.yml@", "pr-title.yml@main #")
+    assert "is not a 40-character commit" in _differences(check(instance), ".github/workflows/pr-title.yml")

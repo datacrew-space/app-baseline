@@ -198,7 +198,7 @@ def test_gate_outcome_for_each_runner_and_job_result(runner, other, expected):
     )
 
 
-APP_CALLER_FILES = ("dispatch-ready-issues.yml", "ready-when-green.yml", "auto-merge.yml")
+APP_CALLER_FILES = ("dispatch-ready-issues.yml", "ready-when-green.yml", "auto-merge.yml", "pr-title.yml")
 
 
 def jobs_text(text: str) -> list[str]:
@@ -212,7 +212,7 @@ def _wiring_problems(directory: Path) -> list[str]:
         text = path.read_text(encoding="utf-8")
         jobs = yaml.safe_load(text)["jobs"]
         if path.name in APP_CALLER_FILES:
-            # Holds a write token: a fixed GitHub-hosted label, never the selector (which could answer self-hosted).
+            # Holds a write token (pr-title: reads only the title): a fixed GitHub-hosted label, never the selector.
             for name, job in jobs.items():
                 where = job["with"].get("runs-on")
                 if where not in ('"ubuntu-24.04"', '"ubuntu-latest"') or "runner" in str(job.get("needs")):

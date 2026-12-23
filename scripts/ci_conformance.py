@@ -40,6 +40,9 @@ list means the callers conform. What it requires, compared with the scaffold:
 - a `review-off-notice` job in `claude-code-review.yml`, if present, runs on a hosted `ubuntu-<version>` label, has
   `permissions: {}`, calls nothing and checks nothing out.
 
+- `pr-title.yml` is optional: a repo without it is not drift. When present it is checked like any caller, so its
+  `title` job passes the hosted `'"ubuntu-latest"'` (or the selector's output when the file has a `runner` job) and
+  names neither `CI_RUNS_ON` nor a self-hosted label in `runs-on`;
 - the three CI app callers (`claude-code-review.yml`, `dispatch-ready-issues.yml`, `ready-when-green.yml`) are also
   compared, as parsed YAML, with the scaffold's: the pin (the commit differs from the scaffold's), each job's `if`
   and `needs`, the triggers, the `with` inputs (names; the values of `secret-source` and `ci-check`) and the secret
@@ -106,6 +109,7 @@ REQUIRED_SECRETS = {"claude-code-review.yml": ("INFISICAL_CLIENT_ID", "INFISICAL
 DISPATCH_FILE = "dispatch-ready-issues.yml"
 READY_FILE = "ready-when-green.yml"
 APP_CALLERS = (DISPATCH_FILE, READY_FILE)
+OPTIONAL_CALLERS = ("pr-title.yml",)  # in the scaffold, but a repo without it is not drift; checked like any caller
 APP_ENABLE_VARIABLE = {DISPATCH_FILE: "ISSUE_DISPATCH_ENABLED", READY_FILE: "READY_WHEN_GREEN_ENABLED"}
 APP_PERMISSIONS = {
     DISPATCH_FILE: {
@@ -900,7 +904,7 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
     library = profile == "library"
     drift: list[Drift] = []
     for scaffold_file in sorted((scaffold_dir / WORKFLOWS).glob("*.y*ml")):
-        if scaffold_file.name in APP_CALLERS and not require_apps:
+        if (scaffold_file.name in APP_CALLERS and not require_apps) or scaffold_file.name in OPTIONAL_CALLERS:
             continue
         display = (WORKFLOWS / scaffold_file.name).as_posix()
         if not (repo / display).is_file():

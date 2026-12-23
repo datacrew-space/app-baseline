@@ -1,0 +1,26 @@
+# Checks that pull-request titles follow Conventional Commits, so squash-merge subjects share one style.
+# Optional: delete this file if you do not want it. Pin the `uses:` ref to the same commit as every other caller
+# and bump them together. The runner is the fixed hosted label: the job reads only the title and needs no pool.
+# To enforce it, add its check, `title / title`, as a required status check. Do not add it to ci-ok's
+# `needs`: ci-ok lives in another workflow file, and `needs` only names jobs in the same file.
+# Bot titles (`Bump x from 1 to 2`, `Update dependency x`) and GitHub's `Revert "..."` fail the check;
+# configure the bot's commit prefix (e.g. `chore(deps):`) and edit revert titles before requiring it.
+name: PR title
+
+on:
+  pull_request:
+    # `edited` reruns the check when the title is fixed, without a new push.
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  title:
+    uses: datacrew-space/ci-workflows/.github/workflows/pr-title.yml@bf6614864af505d3f3a7f8a61814cca637b3fbb8
+    with:
+      runs-on: '"ubuntu-latest"'
+      # types: feat fix docs chore   # narrow or widen the allowed types
