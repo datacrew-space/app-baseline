@@ -55,6 +55,13 @@ list means the callers conform. What it requires, compared with the scaffold:
   (see `docs/adopting-ci.md`); an entry without a reason, with an unknown field, or that matches no difference is
   drift, and some differences can never be allowed (see `_never_allowed`).
 
+A repo that states `profile: library` is hosted-only (no selector, every job on a GitHub-hosted `ubuntu-*`
+label), with one exception for a public repo whose runners refuse untrusted accounts: its `ci.yml` may have the
+`runner` selector job. That file then follows the selector rules above (the job may also take any hosted label),
+`trusted-actors` may be a literal JSON list of logins, and `ci-ok` fails on an unsuccessful selector either in the
+one combined condition or in a step of its own beside the failure step. The check is offline: it cannot see
+`CI_RUNNER_GATE` or a runner's hook.
+
 A workflow file that is empty or has no `uses:` of ci-workflows is skipped; one that is not YAML raises.
 Exit codes of the command: 0 in sync, 1 drift, 2 could not read. `--json` prints the result as JSON.
 """
@@ -169,10 +176,13 @@ OPTIONAL_INPUTS = frozenset(
 VALUE_FREE_INPUTS = frozenset({"tooling-ref", "runs-on", "infisical-domain", "infisical-project-slug", "allowed-bots"})
 FIELD = re.compile(r"pin|on\.[\w-]+|jobs\.[\w-]+(?:\.(?:if|needs)|\.with\.[\w-]+|\.secrets\.\w+)?")
 DEVIATION_KEYS = frozenset({"workflow", "field", "value", "reason"})
-PROFILES = ("app", "library")  # `library`: hosted runners only, no pull_request_target, no runner selector
+PROFILES = ("app", "library")  # `library`: no pull_request_target, hosted runners (ci.yml alone may use the selector)
 PROFILE_KEYS = frozenset({"profile", "deviations"})
 LIBRARY_GATE_CONDITION = "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
 LIBRARY_GATE_CONDITIONS = (LIBRARY_GATE_CONDITION, "${{ " + LIBRARY_GATE_CONDITION + " }}")
+SELECTOR_FAILED_CONDITION = "needs.runner.result != 'success'"  # a gated library may give it a step of its own
+SELECTOR_FAILED_CONDITIONS = (SELECTOR_FAILED_CONDITION, "${{ " + SELECTOR_FAILED_CONDITION + " }}")
+LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?")
 REVIEW_GATE = re.compile(r"\bvars\.CI_CODE_REVIEWER_ENABLED\s*(?:!=\s*'false'|==\s*'true')")
 NOTICE_JOB = "review-off-notice"
 NOTICE_FILE = "claude-code-review.yml"
@@ -228,28 +238,39 @@ def _jobs(workflow: dict) -> dict[str, dict]:
     return {name: job for name, job in jobs.items() if isinstance(job, dict)}
 
 
-def _check_gate(display: str, jobs: dict[str, dict], library: bool = False) -> list[Drift]:
+def _check_gate(display: str, jobs: dict[str, dict], library: bool = False, gated: bool = False) -> list[Drift]:
     gate = jobs.get(GATE_JOB)
     if gate is None:
         return [Drift(display, f"no `{GATE_JOB}` job")]
     drift: list[Drift] = []
-    allowed = (HOSTED,) if library else (HOSTED, SELECTED_GATE)
+    hosted_only = library and not gated
+    allowed = (HOSTED,) if hosted_only else (HOSTED, SELECTED_GATE)
     if _squash(str(gate.get("runs-on", ""))) not in allowed:
         drift.append(
             Drift(
-                display, f"`{GATE_JOB}` does not run on `{HOSTED}`" + ("" if library else " or the selector's runner")
+                display,
+                f"`{GATE_JOB}` does not run on `{HOSTED}`" + ("" if hosted_only else " or the selector's runner"),
             )
         )
     if not ALWAYS.fullmatch(str(gate.get("if", "")).strip()):
         drift.append(Drift(display, f"`{GATE_JOB}` does not run exactly `if: always()`"))
     steps = [step for step in gate.get("steps") or [] if isinstance(step, dict)]
-    conditions = LIBRARY_GATE_CONDITIONS if library else GATE_CONDITIONS
-    failing = [step for step in steps if " ".join(str(step.get("if", "")).split()) in conditions]
+    conditions = LIBRARY_GATE_CONDITIONS if hosted_only else GATE_CONDITIONS
+    failing = _steps_if(steps, conditions)
+    if gated and not failing:  # or one step for the selector and one for the needed jobs
+        selector_steps, job_steps = (
+            _steps_if(steps, SELECTOR_FAILED_CONDITIONS),
+            _steps_if(steps, LIBRARY_GATE_CONDITIONS),
+        )
+        failing = selector_steps + job_steps if selector_steps and job_steps else []
     if not failing:
+        split = (
+            f", or one step with `{SELECTOR_FAILED_CONDITION}` and one with `{LIBRARY_GATE_CONDITION}`" if gated else ""
+        )
         drift.append(
             Drift(
                 display,
-                f"`{GATE_JOB}` has no step with the exact condition `{conditions[0]}`"
+                f"`{GATE_JOB}` has no step with the exact condition `{conditions[0]}`{split}"
                 " (failing on `failure` and `cancelled` over `needs.*.result`)",
             )
         )
@@ -273,6 +294,23 @@ def _squash(value: object) -> str:
     return " ".join(str(value).split())
 
 
+def _steps_if(steps: list[dict], conditions: tuple[str, ...]) -> list[dict]:
+    return [step for step in steps if _squash(step.get("if", "")) in conditions]
+
+
+def _is_login_list(value: str) -> bool:
+    """A literal `trusted-actors`: a non-empty JSON array of logins."""
+    try:
+        logins = json.loads(value)
+    except json.JSONDecodeError:
+        return False
+    return (
+        isinstance(logins, list)
+        and bool(logins)
+        and all(isinstance(login, str) and LOGIN.fullmatch(login) for login in logins)
+    )
+
+
 def _needs(job: dict) -> set[str]:
     needs = job.get("needs") or []
     return {needs} if isinstance(needs, str) else set(needs)
@@ -288,7 +326,7 @@ def _is_selector(name: str, job: dict) -> bool:
     )
 
 
-def _check_selector(display: str, jobs: dict[str, dict]) -> list[Drift]:
+def _check_selector(display: str, jobs: dict[str, dict], library: bool = False) -> list[Drift]:
     job = jobs.get(SELECTOR_JOB)
     if job is None or not _is_selector(SELECTOR_JOB, job):
         return [Drift(display, f"no job `{SELECTOR_JOB}` calls {SELECTOR_TARGET} of ci-workflows")]
@@ -299,8 +337,13 @@ def _check_selector(display: str, jobs: dict[str, dict]) -> list[Drift]:
         if key not in inputs
     ]
     for key, value in SELECTOR_VALUES.items():
-        if key in inputs and _squash(inputs[key]) != value:
-            drift.append(Drift(display, f"job `{SELECTOR_JOB}` input `{key}` is not exactly `{value}`"))
+        if key not in inputs or _squash(inputs[key]) == value:
+            continue
+        literal = library and key == "trusted-actors"
+        if literal and _is_login_list(_squash(inputs[key])):
+            continue
+        also = " or a literal JSON list of logins" if literal else ""
+        drift.append(Drift(display, f"job `{SELECTOR_JOB}` input `{key}` is not exactly `{value}`{also}"))
     return drift
 
 
@@ -341,17 +384,34 @@ def _check_runners(
 
 
 def _check_hosted_only(
-    display: str, jobs: dict[str, dict], is_gate_file: bool, is_notice_file: bool = False
+    display: str, jobs: dict[str, dict], is_gate_file: bool, is_notice_file: bool = False, gated: bool = False
 ) -> list[Drift]:
-    """Library profile: no selector, and every job that runs code is on a GitHub-hosted `ubuntu-*` label."""
+    """Library profile: every job that runs code is on a GitHub-hosted `ubuntu-*` label.
+
+    With `gated` (a `ci.yml` that has the `runner` selector job) a job may instead take the selector's output.
+    """
     drift: list[Drift] = []
     for name, job in jobs.items():
+        if gated and _is_selector(name, job):
+            continue
         if _target(job) == SELECTOR_TARGET:
-            drift.append(Drift(display, f"job `{name}` calls {SELECTOR_TARGET}: the library profile is hosted-only"))
+            drift.append(
+                Drift(
+                    display,
+                    f"job `{name}` calls {SELECTOR_TARGET}: the library profile is hosted-only,"
+                    f" except for the job `{SELECTOR_JOB}` of {GATE_FILE}",
+                )
+            )
             continue
         if (name == GATE_JOB and is_gate_file) or (name == NOTICE_JOB and is_notice_file):
             continue
-        runs, value, _ = _runner_source(job, _target(job))
+        runs, value, allowed = _runner_source(job, _target(job))
+        if gated and runs and value == allowed[0]:
+            if SELECTOR_JOB not in _needs(job):
+                drift.append(
+                    Drift(display, f"job `{name}` uses the selector output but does not need `{SELECTOR_JOB}`")
+                )
+            continue
         if runs and not (value is not None and (HOSTED_PINNED.fullmatch(value) or HOSTED_PINNED_JSON.fullmatch(value))):
             drift.append(
                 Drift(display, f"job `{name}` is not on a GitHub-hosted label (library profile), but `{value}`")
@@ -927,12 +987,15 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
             drift.append(Drift(display, f"no job calls {required} of ci-workflows"))
         if library and "pull_request_target" in _event_configs(workflow):
             drift.append(Drift(display, "the library profile has no `pull_request_target` trigger"))
-        if path.name in SELECTOR_FILES and not library:
-            drift += _check_selector(display, jobs)
+        # A library's ci.yml may opt into the selector (a public repo with gated runners); its other files may not.
+        selector = jobs.get(SELECTOR_JOB)
+        gated = library and path.name == GATE_FILE and selector is not None and _is_selector(SELECTOR_JOB, selector)
+        if (path.name in SELECTOR_FILES and not library) or gated:
+            drift += _check_selector(display, jobs, library)
         if path.name in APP_CALLERS:
             drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo), library)
         elif library:
-            drift += _check_hosted_only(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
+            drift += _check_hosted_only(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE, gated)
         else:
             drift += _check_runners(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
         drift += _check_no_direct_runner(display, workflow)
@@ -940,7 +1003,7 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
             drift += _check_notice(display, jobs)
             drift += _check_review_gate(display, jobs)
         if path.name == GATE_FILE:
-            drift += _check_gate(display, jobs, library)
+            drift += _check_gate(display, jobs, library, gated)
     present = [file for file in APP_CALLERS if (repo / WORKFLOWS / file).is_file()]
     return (
         drift

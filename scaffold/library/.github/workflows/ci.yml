@@ -2,6 +2,8 @@
 # Pin every `uses:` and `tooling-ref` to the same reviewed commit SHA of datacrew-space/ci-workflows
 # (change both together when you bump). A bump is then one reviewed change per repository.
 # LIBRARY VARIANT (`instantiate_scaffold.py --library`): GitHub-hosted runners only, so there is no runner selector.
+# A public repository whose runners refuse untrusted accounts may add one to this file: see docs/adopting-ci.md of
+# app-baseline.
 name: CI
 
 on:

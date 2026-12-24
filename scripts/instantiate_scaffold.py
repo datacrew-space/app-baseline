@@ -36,7 +36,7 @@ LIBRARY_DIR = ROOT / "scaffold" / "library"
 LIBRARY_PROFILE_FILE = ".github/ci-app-deviations.yml"
 LIBRARY_PROFILE = (
     "# State of this repository's CI callers against scaffold/app/ of app-baseline: the library profile (hosted\n"
-    "# runners only, no pull_request_target). Each deviation is {workflow, field, value, reason}.\n"
+    "# runners unless ci.yml uses the runner selector, no pull_request_target). Each deviation is {workflow, field, value, reason}.\n"
     "# See docs/adopting-ci.md.\n"
     "profile: library\n"
     "deviations: []\n"
