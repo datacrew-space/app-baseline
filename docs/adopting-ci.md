@@ -82,7 +82,7 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
   `select-runs-on` only as exactly `${{ vars.CI_RUNS_ON }}` on the selector job, never in a `runs-on`.
 - `pr-title.yml` is optional (the scaffold carries it on the hosted `'"ubuntu-latest"'`). A repo that copied
   ci-workflows' example, which sets `runs-on` from `vars.CI_RUNS_ON`, must use the hosted label instead.
-- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (the app profile; a library stays hosted) with exactly `if: always()`, lists every other job in
+- `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (a library only with the selector, see The library profile) with exactly `if: always()`, lists every other job in
   `needs` (so the selector too), and has a step that fails when the selector did not succeed or a needed job
   failed or was cancelled, over `needs.*.result`. There is no hand-kept result list, so a job added to `needs`
   is gated without a second edit. A job skipped on purpose does not fail the gate, but a skipped selector does.
@@ -216,9 +216,26 @@ deviations: []
 ```
 
 A repo with that profile is compared with the library files and conforms with no entry. It is drift when a library has
-a `pull_request_target` trigger in any workflow, a job calling `select-runner.yml`, a job whose runner is not a
-GitHub-hosted `ubuntu-*` label, or `CI_RUNS_ON` or a `self-hosted` label anywhere; no entry can allow these. Its `ci-ok`
-gate fails on `failure` or `cancelled` over `needs.*.result` (there is no selector result to test). A repo without
+a `pull_request_target` trigger in any workflow, a job calling `select-runner.yml` (except as below), a job whose runner
+is not a GitHub-hosted `ubuntu-*` label, or a `self-hosted` label or `CI_RUNS_ON` (outside the selector's inputs)
+anywhere; no entry can allow these. Its `ci-ok` gate fails on `failure` or `cancelled` over `needs.*.result` (with no
+selector there is no selector result to test).
+
+**A public library with gated runners** may use the runner selector in `ci.yml`, so trusted accounts run on its own
+machines. Add the job `runner` calling `select-runner.yml`, as in `examples/select-runner-caller.yml` of
+`ci-workflows`; no entry in the deviations file is needed. That file then follows these rules:
+
+- `runner` passes `tooling-ref`, `trusted-runs-on: ${{ vars.CI_RUNS_ON }}` and `trusted-actors`, which is either
+  `${{ vars.CI_TRUSTED_ACTORS || '[]' }}` or a literal JSON list of logins;
+- a job takes the selector's output (and needs `runner`) or a hosted `ubuntu-*` label;
+- `ci-ok` runs on `ubuntu-latest` or the selector's runner, and fails when the selector did not succeed: either the
+  app profile's one combined condition, or a step with `needs.runner.result != 'success'` beside the failure step.
+
+The review, dispatcher and ready-when-green callers of a library stay hosted. The check is offline, so it cannot verify
+what makes this safe: a pull request can edit `ci.yml`, so every self-hosted runner the repository can reach must
+refuse untrusted accounts in its job-started hook before the owner sets `CI_RUNNER_GATE` to `enforced` (see Runners
+above and `docs/select-runner.md` of `ci-workflows`). Pin a `ci-workflows` commit that has the runner gate for public
+repositories. A repo without
 the profile is an app, however its callers look: an app that drops `pull_request_target` from `ready-when-green.yml`
 is drift. The ready-when-green of a library has no `pull_request_target`, so a label added after CI has finished waits
 for the next CI run, or the workflow is started by hand. Per-repo inputs such as `python-version` of the dispatcher

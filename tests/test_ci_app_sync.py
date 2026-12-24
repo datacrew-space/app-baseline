@@ -424,12 +424,12 @@ def test_a_library_with_pull_request_target_is_drift_even_with_an_entry(library)
     assert "library profile has no `pull_request_target`" in _texts(library)
 
 
-@pytest.mark.parametrize("name", ["ci.yml", REVIEW])
-def test_a_library_with_the_runner_selector_is_drift(library, name):
+@pytest.mark.parametrize(("name", "job"), [("ci.yml", "pick"), (REVIEW, "runner")])
+def test_a_library_selector_outside_the_runner_job_of_ci_is_drift(library, name, job):
     path = _path(library, name)
     text = path.read_text(encoding="utf-8")
     selector = (
-        "  runner:\n    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@" + OTHER + "\n"
+        f"  {job}:\n    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@" + OTHER + "\n"
         "    with:\n      tooling-ref: " + OTHER + "\n"
     )
     path.write_text(text.replace("jobs:\n", "jobs:\n" + selector, 1), encoding="utf-8", newline="\n")
@@ -452,6 +452,104 @@ def test_a_library_gate_that_ignores_cancelled_is_drift(library):
 def test_a_library_gate_with_the_selector_condition_is_drift(library):
     _edit(library, "ci.yml", "if: ${{ contains(", "if: ${{ needs.runner.result != 'success' || contains(")
     assert any("exact condition" in d.difference for d in check(library))
+
+
+# --- a public library with gated runners --------------------------------------------------------------------------
+
+ACTORS = '\'["octocat","hubot[bot]"]\''
+COMBINED = (
+    "needs.runner.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+)
+SELECTOR_STEP = """      - name: Fail unless the selector succeeded
+        if: ${{ needs.runner.result != 'success' }}
+        run: exit 1
+"""
+
+
+def _gate_library(repo: Path, *, actors: str = ACTORS, split: bool = True) -> None:
+    """Turn a hosted library `ci.yml` into one that takes its runners from the selector."""
+    ref = SHA.search(_path(repo, REVIEW).read_text(encoding="utf-8")).group(0)  # ci.yml also pins actions
+    path = _path(repo, "ci.yml")
+    text = path.read_text(encoding="utf-8")
+    text = text.replace("runs-on: '\"ubuntu-latest\"'", "runs-on: ${{ needs.runner.outputs.runs-on }}")
+    text = text.replace("    runs-on: ubuntu-latest\n", "    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}\n")
+    text = re.sub(r"^  (python|node):\n", r"  \1:\n    needs: runner\n", text, flags=re.MULTILINE)
+    head, gate = text.split("  ci-ok:\n")
+    gate = gate.replace("    needs:\n", "    needs:\n      - runner\n")
+    gate = gate.replace(
+        "runs-on: ${{ fromJSON(needs.runner.outputs.runs-on) }}",
+        "runs-on: ${{ fromJSON(needs.runner.outputs.runs-on || '\"ubuntu-latest\"') }}",
+    )
+    if split:
+        gate = gate.replace("    steps:\n", "    steps:\n" + SELECTOR_STEP)
+    else:
+        gate = gate.replace("if: ${{ contains(", "if: ${{ needs.runner.result != 'success' || contains(")
+    selector = (
+        f"  runner:\n    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@{ref}\n"
+        f"    with:\n      tooling-ref: {ref}\n      trusted-runs-on: ${{{{ vars.CI_RUNS_ON }}}}\n"
+        f"      trusted-actors: {actors}\n"
+    )
+    head = head.replace("jobs:\n", "jobs:\n" + selector)
+    path.write_text(head + "  ci-ok:\n" + gate, encoding="utf-8", newline="\n")
+
+
+@pytest.mark.parametrize("split", [True, False], ids=["split", "combined"])
+@pytest.mark.parametrize("actors", [ACTORS, "${{ vars.CI_TRUSTED_ACTORS || '[]' }}"], ids=["literal", "variable"])
+def test_a_gated_library_conforms(library, actors, split):
+    _gate_library(library, actors=actors, split=split)
+    assert check(library, require_apps=True) == []
+
+
+def test_a_gated_library_may_keep_a_job_on_a_hosted_label(library):
+    _gate_library(library)
+    path = _path(library, "ci.yml")
+    text = path.read_text(encoding="utf-8").replace(
+        "  ci-ok:\n", "  extra:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: id\n\n  ci-ok:\n"
+    )
+    path.write_text(text.replace("      - runner\n", "      - runner\n      - extra\n"), encoding="utf-8")
+    assert check(library) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (SELECTOR_STEP, "", "exact condition"),
+        (
+            "if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}",
+            "if: ${{ failure() }}",
+            "exact condition",
+        ),
+        ("        run: exit 1\n", "        run: exit 0\n", "does not end in `exit 1`"),
+        ("      - runner\n", "", "does not list job(s) in needs: runner"),
+        ("    needs: runner\n", "", "does not need `runner`"),
+        ("trusted-runs-on: ${{ vars.CI_RUNS_ON }}", "trusted-runs-on: '[\"self-hosted\"]'", "`trusted-runs-on` is not"),
+        (ACTORS, "'[]'", "literal JSON list of logins"),
+        (ACTORS, "'[\"*\"]'", "literal JSON list of logins"),
+        (ACTORS, "octocat", "literal JSON list of logins"),
+        (
+            "    needs: runner\n",
+            "    needs: runner\n    env:\n      POOL: ${{ vars.CI_RUNS_ON }}\n",
+            "names `CI_RUNS_ON`",
+        ),
+    ],
+)
+def test_a_gated_library_stays_strict(library, old, new, expected):
+    _gate_library(library)
+    _edit(library, "ci.yml", old, new)
+    assert expected in _texts(library)
+
+
+def test_a_hosted_library_cannot_use_a_selector_output(library):
+    path = _path(library, "ci.yml")
+    text = path.read_text(encoding="utf-8")
+    old = re.search(r"runs-on: (?:'\"ubuntu-latest\"'|ubuntu-latest)", text).group(0)
+    path.write_text(text.replace(old, "runs-on: ${{ needs.runner.outputs.runs-on }}", 1), encoding="utf-8")
+    assert "not on a GitHub-hosted label" in _texts(library)
+
+
+def test_an_app_may_not_name_its_trusted_actors_literally(instance):
+    _edit(instance, "ci.yml", "${{ vars.CI_TRUSTED_ACTORS || '[]' }}", ACTORS)
+    assert "`trusted-actors` is not exactly" in _texts(instance)
 
 
 def test_an_unknown_profile_is_drift(instance):
