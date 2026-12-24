@@ -69,7 +69,7 @@ export function NowPlayingPage() {
       {...transport}
       idle={
         <Notice title="Nothing is playing">
-          <Button variant="primary" icon="play" onClick={() => player.playStation(first.id)}>
+          <Button variant="primary" icon="play" onClick={() => player.startStation(first.id)}>
             Play {first.name}
           </Button>
         </Notice>

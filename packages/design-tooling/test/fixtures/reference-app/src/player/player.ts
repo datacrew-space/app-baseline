@@ -61,7 +61,7 @@ export class Player {
   };
 
   /** Start a station, at `startTrackId` when given, else at its first track that has no thumbs down. */
-  playStation(stationId: string, startTrackId?: string): void {
+  startStation(stationId: string, startTrackId?: string): void {
     const station = stationById(stationId);
     if (startTrackId !== undefined && !station.trackIds.includes(startTrackId)) throw new UnknownTrack(startTrackId);
     const trackId = startTrackId ?? station.trackIds.find((id) => this.#state.feedback[id] !== "down") ?? station.trackIds[0];
@@ -71,7 +71,7 @@ export class Player {
 
   /** Play one track, continuing afterwards with the first station that includes it. */
   playTrack(trackId: string): void {
-    this.playStation(stationForTrack(trackId).id, trackId);
+    this.startStation(stationForTrack(trackId).id, trackId);
   }
 
   toggle(): void {
