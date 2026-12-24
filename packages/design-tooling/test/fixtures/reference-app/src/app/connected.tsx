@@ -36,7 +36,7 @@ export function useTransport(): TransportProps {
 function useStationToggle(stationId: string): { playing: boolean; toggle: () => void } {
   const { player, state } = usePlayer();
   const loaded = state.stationId === stationId;
-  return { playing: loaded && state.playing, toggle: () => (loaded ? player.toggle() : player.playStation(stationId)) };
+  return { playing: loaded && state.playing, toggle: () => (loaded ? player.toggle() : player.startStation(stationId)) };
 }
 
 function StationCard({ stationId }: { stationId: string }) {
@@ -93,7 +93,7 @@ export function TrackRows({ trackIds, stationId, label }: { trackIds: string[]; 
             leading={<Art tone={track.tone} size="thumb" />}
             trailing={mark === "up" ? <IconButton icon="thumb-up" label={`Liked: ${track.title}`} pressed disabled /> : undefined}
             current={current}
-            onSelect={() => (stationId ? player.playStation(stationId, id) : player.playTrack(id))}
+            onSelect={() => (stationId ? player.startStation(stationId, id) : player.playTrack(id))}
           />
         );
       })}
