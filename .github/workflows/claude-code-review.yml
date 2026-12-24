@@ -31,11 +31,11 @@ jobs:
   # Chooses the runner for the review the same way ci.yml does (see there); it runs only when the review does.
   runner:
     if: ${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
-    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@729fc6c430898322bacb1252871ba4c9f2b18d03
+    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@17eac7e8d11c67015077bc0fb72b06518010612b
     permissions:
       contents: read
     with:
-      tooling-ref: 729fc6c430898322bacb1252871ba4c9f2b18d03
+      tooling-ref: 17eac7e8d11c67015077bc0fb72b06518010612b
       trusted-runs-on: ${{ vars.CI_RUNS_ON }}
       trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}
 
@@ -43,9 +43,9 @@ jobs:
     needs: runner
     # Opt-in: set the repository variable CI_CODE_REVIEWER_ENABLED=true once the secrets exist.
     if: ${{ vars.CI_CODE_REVIEWER_ENABLED == 'true' && (github.event.action != 'edited' || github.event.changes.base != null) }}
-    uses: datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@729fc6c430898322bacb1252871ba4c9f2b18d03
+    uses: datacrew-space/ci-workflows/.github/workflows/claude-code-review.yml@17eac7e8d11c67015077bc0fb72b06518010612b
     with:
-      tooling-ref: 729fc6c430898322bacb1252871ba4c9f2b18d03
+      tooling-ref: 17eac7e8d11c67015077bc0fb72b06518010612b
       auto-merge-label: automerge
       fallback-base-url: ${{ vars.HOUSE_GATEWAY_BASE_URL }}
       fallback-model: claude-house
