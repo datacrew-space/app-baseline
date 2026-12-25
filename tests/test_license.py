@@ -4,6 +4,7 @@ import json
 import tomllib
 from pathlib import Path
 
+import instantiate_scaffold
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,12 @@ def test_a_package_says_mit_and_carries_the_licence(package: Path) -> None:
     assert manifest["license"] == "MIT"
     assert lock["packages"][""]["license"] == "MIT"
     assert (package / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
+
+
+@pytest.mark.parametrize("library", [False, True], ids=["app", "library"])
+def test_a_new_repository_starts_with_the_same_licence(tmp_path: Path, library: bool) -> None:
+    instantiate_scaffold.instantiate(tmp_path / "new", python=True, node=False, library=library)
+    assert (tmp_path / "new" / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
 
 
 def test_the_starter_lockfile_says_mit_for_the_vendored_packages() -> None:
