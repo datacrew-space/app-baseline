@@ -34,7 +34,8 @@ The house defaults (stack, auth, logging, folders, skills, idea to delivery) are
 - Keep line endings LF (`.gitattributes`). Never skip hooks.
 - The scaffold's review caller is on by default: it runs unless the repository variable `CI_CODE_REVIEWER_ENABLED`
   is `false`, and the shared workflow fails early, naming what is missing, when its secrets or Infisical coordinates
-  are not set. The dispatcher and ready-when-green callers stay off unless their variable is `true`. Setting
+  are not set. The dispatcher, ready-when-green and publish callers stay off unless their variable is `true`;
+  `publish.yml` is the same file in every repository, and the conformance check allows no edit to it. Setting
   repository secrets and variables is a human step: the owner sets the repository variables `INFISICAL_DOMAIN` and
   `INFISICAL_PROJECT_SLUG` and the secrets `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, as walked through in
   `skills/set-up-ci-flows` of the `ci-workflows` repository. No workflow holds a literal host or slug. This repo's

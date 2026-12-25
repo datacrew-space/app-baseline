@@ -26,11 +26,11 @@ jobs:
   # selector also needs CI_RUNNER_GATE=enforced, which the owner sets only after every reachable self-hosted
   # runner refuses untrusted accounts itself: a pull request there can edit this file.
   runner:
-    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@f975954087a3c4041e0ba18e99659c31d0f4b4fa
+    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@667a2f5349840865acb72daa4d22cf182561a365
     permissions:
       contents: read
     with:
-      tooling-ref: f975954087a3c4041e0ba18e99659c31d0f4b4fa
+      tooling-ref: 667a2f5349840865acb72daa4d22cf182561a365
       # The selector job itself runs on your pool for a private repository (never for a public one).
       select-runs-on: ${{ vars.CI_RUNS_ON }}
       trusted-runs-on: ${{ vars.CI_RUNS_ON }}
@@ -39,11 +39,11 @@ jobs:
   # scaffold:begin:python
   python:
     needs: runner
-    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@f975954087a3c4041e0ba18e99659c31d0f4b4fa
+    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@667a2f5349840865acb72daa4d22cf182561a365
     with:
       runs-on: ${{ needs.runner.outputs.runs-on }}
       # working-directory: path/to/uv-project   # when pyproject.toml is not at the repository root
-      tooling-ref: f975954087a3c4041e0ba18e99659c31d0f4b4fa
+      tooling-ref: 667a2f5349840865acb72daa4d22cf182561a365
   # scaffold:end:python
 
   # scaffold:begin:node

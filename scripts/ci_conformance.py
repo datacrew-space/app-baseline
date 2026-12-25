@@ -26,6 +26,8 @@ list means the callers conform. What it requires, compared with the scaffold:
   was cancelled, over `needs.*.result`, so no hand-kept result list can fall behind `needs`. That step's
   condition is exactly `needs.runner.result != 'success' || contains(needs.*.result, 'failure') ||
   contains(needs.*.result, 'cancelled')`, it has no `continue-on-error`, and its `run` ends in `exit 1`;
+- `publish.yml` is optional; one that calls the shared PyPI build or upload is the scaffold's file in both profiles.
+  Only the pin and the `build` inputs `python-version` and `working-directory` may differ, and no deviation is allowed;
 - `claude-code-review.yml` has at least one job that calls the shared `claude-code-review.yml`, and each such job's
   `if` carries a gate the status script can read: `vars.CI_CODE_REVIEWER_ENABLED != 'false'` (on unless set to
   `false`, the scaffold's) or `vars.CI_CODE_REVIEWER_ENABLED == 'true'` (off unless set to `true`, older adopters');
@@ -119,7 +121,13 @@ REQUIRED_SECRETS = {"claude-code-review.yml": ("INFISICAL_CLIENT_ID", "INFISICAL
 DISPATCH_FILE = "dispatch-ready-issues.yml"
 READY_FILE = "ready-when-green.yml"
 APP_CALLERS = (DISPATCH_FILE, READY_FILE)
-OPTIONAL_CALLERS = ("pr-title.yml",)  # in the scaffold, but a repo without it is not drift; checked like any caller
+PUBLISH_FILE = "publish.yml"
+PUBLISH_TARGETS = ("python-package.yml", "actions/publish-pypi")  # the shared build and upload it calls
+PUBLISH_FREE_INPUTS = ("python-version", "working-directory")  # the repo's own, on its `build` job
+OPTIONAL_CALLERS = (
+    "pr-title.yml",
+    PUBLISH_FILE,
+)  # in the scaffold, but a repo without it is not drift; checked like any caller
 APP_ENABLE_VARIABLE = {DISPATCH_FILE: "ISSUE_DISPATCH_ENABLED", READY_FILE: "READY_WHEN_GREEN_ENABLED"}
 APP_PERMISSIONS = {
     DISPATCH_FILE: {
@@ -681,6 +689,46 @@ def _target(job: dict) -> str | None:
     return match.group(1).lower().removeprefix(WORKFLOW_PATH) if match is not None else None
 
 
+def _calls_publish(workflow: dict) -> bool:
+    """Whether a workflow calls the shared PyPI build or upload, at job or step level."""
+    jobs = _jobs(workflow).values()
+    uses = [job.get("uses") for job in jobs]
+    uses += [step.get("uses") for job in jobs for step in job.get("steps") or [] if isinstance(step, dict)]
+    matches = (USES.match(str(item)) for item in uses)
+    return any(m is not None and m.group(1).lower().removeprefix(WORKFLOW_PATH) in PUBLISH_TARGETS for m in matches)
+
+
+def _without_pins(workflow: dict) -> dict[str, object]:
+    """Each part of a publish caller as comparable text: `on`, `permissions`, ..., and `jobs.<name>`.
+
+    The commit of `uses:` and `tooling-ref` is dropped (the pin rules judge it), and so are the inputs a repo may set.
+    """
+    workflow = copy.deepcopy(workflow)
+    for job in _jobs(workflow).values():
+        steps = [step for step in job.get("steps") or [] if isinstance(step, dict)]
+        for item in (job, *steps):
+            if (match := USES.match(str(item.get("uses", "")))) is not None:
+                item["uses"] = match.group(1).lower()
+        if isinstance(job.get("with"), dict):
+            for key in ("tooling-ref", *PUBLISH_FREE_INPUTS):
+                job["with"].pop(key, None)
+    parts = {"on" if key is True else str(key): _render(value) for key, value in workflow.items() if key != "jobs"}
+    return parts | {f"jobs.{name}": _render(job) for name, job in _jobs(workflow).items()}
+
+
+def _check_publish(display: str, workflow: dict, scaffold_dir: Path) -> list[Drift]:
+    """The PyPI caller is the scaffold's file: a repo chooses only the variable that turns it on."""
+    source = scaffold_dir / WORKFLOWS / PUBLISH_FILE
+    if not source.is_file():
+        return []
+    mine, scaffold = _without_pins(workflow), _without_pins(_load(source, source.name))
+    return [
+        Drift(display, f"`{part}` differs from the scaffold's: copy the file unchanged (this can never be allowed)")
+        for part in sorted(set(mine) | set(scaffold))
+        if mine.get(part) != scaffold.get(part)
+    ]
+
+
 def _secret_names(job: dict) -> set[str] | None:
     """The secret names a job passes; None for `secrets: inherit`, which passes every one."""
     secrets = job.get("secrets")
@@ -992,7 +1040,9 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
         gated = library and path.name == GATE_FILE and selector is not None and _is_selector(SELECTOR_JOB, selector)
         if (path.name in SELECTOR_FILES and not library) or gated:
             drift += _check_selector(display, jobs, library)
-        if path.name in APP_CALLERS:
+        if path.name == PUBLISH_FILE and _calls_publish(workflow):
+            drift += _check_publish(display, workflow, scaffold_dir)
+        elif path.name in APP_CALLERS:
             drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo), library)
         elif library:
             drift += _check_hosted_only(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE, gated)
