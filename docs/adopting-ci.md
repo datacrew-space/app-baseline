@@ -13,6 +13,7 @@ match. Both read the pin from the files themselves; nothing here names a host, c
 | `.github/workflows/claude-code-review.yml`, job `review-off-notice` | nothing: prints a warning on the pull request while `CI_CODE_REVIEWER_ENABLED` is `false` (not a failing check) | always |
 | `.github/workflows/dispatch-ready-issues.yml` | the shared issue dispatcher: an agent builds each `ready-for-agent` issue and opens a draft PR. Off until `ISSUE_DISPATCH_ENABLED` is `true` | always |
 | `.github/workflows/ready-when-green.yml` | the shared ready-when-green: marks a labelled draft PR ready once `ci-ok` is green. Off until `READY_WHEN_GREEN_ENABLED` is `true` | always |
+| `.github/workflows/publish.yml` | the shared PyPI build and upload. The same file in every repository. Off until `PYPI_PUBLISH_ENABLED` is `true` | the repo has Python (uv) |
 | `.agents/agents/ticket-implementer.md` | nothing: the dispatcher's agent prompt, with the repo's own test commands | always |
 | `.github/workflows/ci.yml`, job `runner` | the shared runner selector (`select-runner.yml`) | always |
 | `.github/workflows/ci.yml`, job `python` | the shared Python CI (`python-ci.yml`) | the repo has Python (uv) |
@@ -82,6 +83,9 @@ not moved when you instantiate; bump it later in one reviewed change that edits 
   `select-runs-on` only as exactly `${{ vars.CI_RUNS_ON }}` on the selector job, never in a `runs-on`.
 - `pr-title.yml` is optional (the scaffold carries it on the hosted `'"ubuntu-latest"'`). A repo that copied
   ci-workflows' example, which sets `runs-on` from `vars.CI_RUNS_ON`, must use the hosted label instead.
+- `publish.yml` is optional. One that calls the shared PyPI build or upload must be the scaffold's file, in both
+  profiles: triggers, permissions, environment, jobs and steps are compared, and no deviation is allowed. Only the pin
+  and the inputs `python-version` and `working-directory` of `build` may differ. See Publishing to PyPI below.
 - `ci.yml` has a `ci-ok` job that runs on `ubuntu-latest` or the selector's runner (a library only with the selector, see The library profile) with exactly `if: always()`, lists every other job in
   `needs` (so the selector too), and has a step that fails when the selector did not succeed or a needed job
   failed or was cancelled, over `needs.*.result`. There is no hand-kept result list, so a job added to `needs`
@@ -240,6 +244,14 @@ the profile is an app, however its callers look: an app that drops `pull_request
 is drift. The ready-when-green of a library has no `pull_request_target`, so a label added after CI has finished waits
 for the next CI run, or the workflow is started by hand. Per-repo inputs such as `python-version` of the dispatcher
 are never drift.
+
+## Publishing to PyPI
+
+`publish.yml` is a copy of `examples/publish-pypi-caller.yml` of `ci-workflows`, where the build, the checks and the
+upload live. A repository makes one choice: the variable `PYPI_PUBLISH_ENABLED`. While it is not `true`, every job is
+skipped, so carrying the file without publishing is fine. The owner also creates the `pypi` environment and the PyPI
+trusted publisher; `docs/publish-pypi.md` of `ci-workflows` has the steps in order. A check for one package, such as a
+dependency it must never have, is a test in that repository.
 
 ## Bumping the pin
 

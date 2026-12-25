@@ -377,3 +377,13 @@ def test_created_folder_has_the_default_mode_not_the_staging_folders_0700(tmp_pa
     os.umask(umask)
     instantiate(dest, python=True, node=False)
     assert dest.stat().st_mode & 0o777 == 0o777 & ~umask
+
+
+@pytest.mark.parametrize("library", [False, True])
+def test_only_a_python_instance_has_the_publish_caller(tmp_path, library):
+    publish = Path(".github/workflows/publish.yml")
+    for python, node in ((True, False), (True, True), (False, True)):
+        dest = tmp_path / f"{python}-{node}"
+        written = instantiate(dest, python=python, node=node, vendor=dict, library=library)
+        assert (publish in written) is python
+        assert (dest / publish).is_file() is python

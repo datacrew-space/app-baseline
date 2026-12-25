@@ -817,3 +817,52 @@ def test_selector_select_runs_on_that_is_not_exactly_the_variable_is_drift(insta
 def test_select_runs_on_on_a_job_named_runner_that_is_not_the_selector_is_drift(instance):
     _edit(instance, "ci.yml", "select-runner.yml@", "python-ci.yml@")
     assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)
+
+
+@pytest.fixture(params=[False, True], ids=["app", "library"])
+def package(request, tmp_path) -> Path:
+    dest = tmp_path / "package"
+    instantiate_scaffold.instantiate(dest, python=True, node=False, vendor=dict, library=request.param)
+    return dest
+
+
+def test_the_publish_caller_conforms_in_both_profiles_and_is_optional(package):
+    assert _wf(package, "publish.yml").is_file()
+    assert check(package) == []
+    _wf(package, "publish.yml").unlink()
+    assert check(package) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "part"),
+    [
+        ("vars.PYPI_PUBLISH_ENABLED == 'true'", "vars.PYPI_PUBLISH_ENABLED != 'false'", "`jobs.runner`"),
+        ("types: [published]", "types: [created]", "`on`"),
+        ("permissions: {}", "permissions: write-all", "`permissions`"),
+        ("name: pypi", "name: release", "`jobs.publish`"),
+        ("    steps:", "    steps:\n      - run: echo extra", "`jobs.publish`"),
+        ("checks: read", "checks: read\n      id-token: write", "`jobs.build`"),
+    ],
+)
+def test_an_edited_publish_caller_is_drift(package, old, new, part):
+    _edit(package, "publish.yml", old, new)
+    assert part in _differences(check(package), ".github/workflows/publish.yml")
+
+
+def test_a_publish_caller_may_set_its_python_version_and_directory(package):
+    old = "      runs-on: ${{ needs.runner.outputs.runs-on }}\n"
+    _edit(package, "publish.yml", old, old + '      python-version: "3.14"\n      working-directory: python\n')
+    assert check(package) == []
+
+
+def test_the_publish_action_carries_the_same_pin(package):
+    text = _wf(package, "publish.yml").read_text(encoding="utf-8")
+    old = re.search(r"actions/publish-pypi@([0-9a-f]{40})", text).group(1)
+    _edit(package, "publish.yml", f"actions/publish-pypi@{old}", "actions/publish-pypi@" + "1" * 40)
+    assert any("1" * 40 in d.difference for d in check(package))
+
+
+def test_a_publish_workflow_of_another_kind_is_not_compared(package):
+    own = "on: workflow_dispatch\njobs:\n  image:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo image\n"
+    _wf(package, "publish.yml").write_text(own, encoding="utf-8")
+    assert check(package) == []

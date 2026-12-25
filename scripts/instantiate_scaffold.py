@@ -10,6 +10,8 @@ With `library=True` (`--library`) the files of `scaffold/library/` replace the a
 runners only, for a repository that takes fork pull requests. It also writes `.github/ci-app-deviations.yml` with
 `profile: library`, so the profile is stated and never inferred.
 
+`publish.yml` (`PYTHON_ONLY`) is the same file for an app and a library; a node-only instance has none.
+
 The node variant is an npm-workspaces app. Its files sit at the top level names in `NODE_ONLY`; a python-only
 instance has none of them. Nothing is published, so the node variant also packs `ui-kit`, `browser-checks` and
 `design-tooling` from this repository (`npm pack`) and writes them, unpacked, to `vendor/<name>/` with a
@@ -55,6 +57,7 @@ NODE_ONLY = (
     "checks",
     "test",
 )
+PYTHON_ONLY = (".github/workflows/publish.yml",)  # publishes a Python package; nothing to do in a node-only app
 SKIPPED_FOLDERS = frozenset({".git", "node_modules", ".next", "dist"})
 NPM_TIMEOUT_SECONDS = 600
 MARKER = re.compile(r"^\s*#\s*scaffold:(begin|end):(\w+)\s*$")
@@ -236,6 +239,12 @@ def _is_node_only(relative: Path) -> bool:
     return relative.parts[0] in NODE_ONLY
 
 
+def _is_unchosen(relative: Path, chosen: set[str]) -> bool:
+    return (_is_node_only(relative) and "node" not in chosen) or (
+        relative.as_posix() in PYTHON_ONLY and "python" not in chosen
+    )
+
+
 def instantiate(
     dest: Path,
     *,
@@ -327,7 +336,7 @@ def _write(
 ) -> list[Path]:
     written: list[Path] = []
     for relative, source in sorted(_sources(scaffold_dir, library_dir).items()):
-        if SKIPPED_FOLDERS.intersection(relative.parts) or (_is_node_only(relative) and "node" not in chosen):
+        if SKIPPED_FOLDERS.intersection(relative.parts) or _is_unchosen(relative, chosen):
             continue
         target = out / relative
         target.parent.mkdir(parents=True, exist_ok=True)

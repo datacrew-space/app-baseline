@@ -42,7 +42,7 @@ jobs:
       github.event.action == 'reopened' ||
       github.event.label.name == 'ready-for-agent' ||
       github.event.label.name == 'needs-human') }}
-    uses: datacrew-space/ci-workflows/.github/workflows/dispatch-ready-issues.yml@f975954087a3c4041e0ba18e99659c31d0f4b4fa
+    uses: datacrew-space/ci-workflows/.github/workflows/dispatch-ready-issues.yml@667a2f5349840865acb72daa4d22cf182561a365
     # The shared jobs need these scopes. Without all six GitHub refuses the run at startup, with no log.
     permissions:
       contents: read
@@ -52,7 +52,7 @@ jobs:
       actions: read
       statuses: read
     with:
-      tooling-ref: f975954087a3c4041e0ba18e99659c31d0f4b4fa
+      tooling-ref: 667a2f5349840865acb72daa4d22cf182561a365
       # Not the runner selector: the job that holds the push token must run on a fresh GitHub-hosted machine
       # (or an ephemeral one), and the selector may answer with a persistent self-hosted runner.
       runs-on: '"ubuntu-24.04"'
