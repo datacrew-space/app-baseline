@@ -166,7 +166,9 @@ test("attached capture at several widths restores the tab's own viewport", async
   const ownWidth = await page.evaluate(() => window.innerWidth);
   const capture = await captureFromCdp(`http://127.0.0.1:${CDP_PORT}`, { viewports: [390, 1280] });
   assert.deepEqual(capture.viewports.map((section) => section.capture.page.viewport.width), [390, 1280]);
-  assert.equal(await page.evaluate(() => window.innerWidth), ownWidth, "the viewport override is cleared");
+  // Chrome applies the cleared override a moment after it accepts the command, so wait for it.
+  // A width that never comes back fails here with a timeout.
+  await page.waitForFunction((width) => window.innerWidth === width, ownWidth, { timeout: 5000 });
 });
 
 // Elements that leave the page mid-run.
