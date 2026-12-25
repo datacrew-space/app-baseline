@@ -54,4 +54,5 @@ unless the selector succeeded.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). An app made from the scaffold keeps the licence files in its `vendor/` folders.
+MIT, see [LICENSE](LICENSE). The scaffold gives a new repository the same `LICENSE`, and a Node app also
+keeps the licence files in its `vendor/` folders.
