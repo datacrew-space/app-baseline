@@ -24,11 +24,11 @@ permissions:
 jobs:
   # scaffold:begin:python
   python:
-    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@667a2f5349840865acb72daa4d22cf182561a365
+    uses: datacrew-space/ci-workflows/.github/workflows/python-ci.yml@0863ac442a335141077141575f75e322116a23e2
     with:
       runs-on: '"ubuntu-latest"'
       # working-directory: path/to/uv-project   # when pyproject.toml is not at the repository root
-      tooling-ref: 667a2f5349840865acb72daa4d22cf182561a365
+      tooling-ref: 0863ac442a335141077141575f75e322116a23e2
   # scaffold:end:python
 
   # scaffold:begin:node
