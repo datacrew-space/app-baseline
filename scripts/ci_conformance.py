@@ -123,6 +123,11 @@ READY_FILE = "ready-when-green.yml"
 APP_CALLERS = (DISPATCH_FILE, READY_FILE)
 PUBLISH_FILE = "publish.yml"
 PUBLISH_TARGETS = ("python-package.yml", "actions/publish-pypi")  # the shared build and upload it calls
+# A file that builds a Docker image: only a self-hosted runner with a Docker daemon can, and no selector
+# pool has one, so its job names its own label instead of taking the selector's output. See
+# jaewilson07/greenhouse `.github/workflows/release-builder.yml` and infra-bonker `docs/ci-fleet.md`.
+DOCKER_FILES = ("release-builder.yml",)
+DOCKER_LABEL = "docker-release"
 PUBLISH_FREE_INPUTS = ("python-version", "working-directory")  # the repo's own, on its `build` job
 OPTIONAL_CALLERS = (
     "pr-title.yml",
@@ -427,7 +432,23 @@ def _check_hosted_only(
     return drift
 
 
-def _check_no_direct_runner(display: str, workflow: dict) -> list[Drift]:
+def _check_docker_jobs(display: str, jobs: dict[str, dict]) -> list[Drift]:
+    """A Docker build file names its own release runner, and nothing else in it names a runner."""
+    drift: list[Drift] = []
+    for name, job in jobs.items():
+        if _is_selector(name, job):
+            continue
+        runs = _squash(job.get("runs-on")) if "runs-on" in job else None
+        if runs is None:
+            continue
+        if DOCKER_LABEL not in runs:
+            drift.append(
+                Drift(display, f"job `{name}` builds a Docker image but does not run on `{DOCKER_LABEL}`: `{runs}`")
+            )
+    return drift
+
+
+def _check_no_direct_runner(display: str, workflow: dict, docker: bool = False) -> list[Drift]:
     """`vars.CI_RUNS_ON` and a self-hosted label belong only in the selector's `trusted-runs-on`, and its `select-runs-on`.
 
     `select-runs-on` is the pool the selector job itself runs on (ci-workflows' `select-runner.yml` uses it only for a
@@ -440,6 +461,12 @@ def _check_no_direct_runner(display: str, workflow: dict) -> list[Drift]:
         selector["with"].pop("trusted-runs-on", None)
         if _is_selector(SELECTOR_JOB, selector) and _squash(selector["with"].get("select-runs-on")) == SELECT_RUNS_ON:
             del selector["with"]["select-runs-on"]
+    if docker:
+        # A Docker build file's own `runs-on` label is the exemption; the variable still is not allowed.
+        stripped = copy.deepcopy(stripped)
+        for job in (stripped.get("jobs") or {}).values():
+            if isinstance(job, dict) and "runs-on" in job:
+                del job["runs-on"]
     if DIRECT_RUNNER.search(json.dumps(stripped, default=str)):
         return [
             Drift(
@@ -1040,15 +1067,18 @@ def check(repo_path: Path, scaffold_dir: Path = SCAFFOLD_DIR, *, require_apps: b
         gated = library and path.name == GATE_FILE and selector is not None and _is_selector(SELECTOR_JOB, selector)
         if (path.name in SELECTOR_FILES and not library) or gated:
             drift += _check_selector(display, jobs, library)
+        docker = path.name in DOCKER_FILES
         if path.name == PUBLISH_FILE and _calls_publish(workflow):
             drift += _check_publish(display, workflow, scaffold_dir)
         elif path.name in APP_CALLERS:
             drift += _check_app_caller(display, path.name, workflow, jobs, _ci_workflow_name(repo), library)
+        elif docker:
+            drift += _check_docker_jobs(display, jobs)
         elif library:
             drift += _check_hosted_only(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE, gated)
         else:
             drift += _check_runners(display, jobs, path.name == GATE_FILE, path.name == NOTICE_FILE)
-        drift += _check_no_direct_runner(display, workflow)
+        drift += _check_no_direct_runner(display, workflow, docker)
         if path.name == NOTICE_FILE:
             drift += _check_notice(display, jobs)
             drift += _check_review_gate(display, jobs)

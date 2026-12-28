@@ -866,3 +866,56 @@ def test_a_publish_workflow_of_another_kind_is_not_compared(package):
     own = "on: workflow_dispatch\njobs:\n  image:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo image\n"
     _wf(package, "publish.yml").write_text(own, encoding="utf-8")
     assert check(package) == []
+
+
+DOCKER_RELEASE = """name: Release builder image
+on:
+  push:
+    tags: ["builder-v*"]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: [self-hosted, docker-release]
+    steps:
+      - run: docker build -t example .
+"""
+
+
+def _add_docker_file(repo: Path, text: str = DOCKER_RELEASE) -> None:
+    _wf(repo, "release-builder.yml").write_text(text, encoding="utf-8")
+
+
+def test_a_docker_release_file_may_name_its_own_runner(instance):
+    """The one exemption: a Docker build needs a runner with a Docker daemon, which no pool has."""
+    _add_docker_file(instance)
+    assert check(instance) == []
+
+
+def test_a_docker_release_file_on_another_label_is_drift(instance):
+    _add_docker_file(instance, DOCKER_RELEASE.replace("docker-release", "cubby"))
+    assert "does not run on `docker-release`" in _differences(check(instance), ".github/workflows/release-builder.yml")
+
+
+def test_a_docker_release_file_still_may_not_name_the_ci_variable(instance):
+    """The exemption covers its own `runs-on` label only; `vars.CI_RUNS_ON` anywhere else is drift."""
+    _add_docker_file(instance, DOCKER_RELEASE + "    env:\n      POOL: ${{ vars.CI_RUNS_ON }}\n")
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), ".github/workflows/release-builder.yml")
+
+
+def test_a_docker_release_file_needs_a_job_that_runs_at_all(instance):
+    """A file whose only job never runs is not a Docker build; the exemption does not cover it."""
+    _add_docker_file(instance, DOCKER_RELEASE.replace("    runs-on: [self-hosted, docker-release]\n", ""))
+    assert check(instance) == []
+
+
+def test_the_exemption_is_scoped_to_the_docker_file(instance):
+    """The same literal label in any other file is still the drift it always was."""
+    _add_docker_file(instance)
+    _edit(
+        instance,
+        "ci.yml",
+        "runs-on: ${{ fromJSON(needs.runner.outputs.runs-on || '\"ubuntu-latest\"') }}",
+        "runs-on: [self-hosted, docker-release]",
+    )
+    assert "names `CI_RUNS_ON`" in _differences(check(instance), CI_ONLY)

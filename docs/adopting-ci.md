@@ -206,6 +206,15 @@ check exit 2.
 The file can never allow: turning the dispatcher or ready-when-green on by default (their `if` must keep
 `vars.<NAME> == 'true'`), a `uses:` that calls another workflow, a `tooling-ref` that differs from the `uses:` pin, a ref that is not a 40-character commit, or `allowed-bots` with a wildcard.
 
+### The Docker exemption
+
+A file named in `DOCKER_FILES` of `scripts/ci_conformance.py` (today only `release-builder.yml`) builds a Docker
+image. No runner in the CI pool has a Docker daemon, so its job names its own release runner
+(`runs-on: [self-hosted, docker-release]`) instead of taking the selector's output, and the check requires exactly
+that label on every job that runs there. That label is the only runner text the file may hold: `vars.CI_RUNS_ON`
+anywhere else in it is still drift, and the same label in any other file is still drift. Add a file to `DOCKER_FILES`
+only when it really builds an image, and name its runner in infra-bonker's `docs/ci-fleet.md` first.
+
 ### The library profile
 
 A library (public-bound, takes fork pull requests, or bans `pull_request_target`) says so, and the check never infers

@@ -41,6 +41,10 @@ The house defaults (stack, auth, logging, folders, skills, idea to delivery) are
   `skills/set-up-ci-flows` of the `ci-workflows` repository. No workflow holds a literal host or slug. This repo's
   own review caller is still opt-in (`== 'true'`); the status script and conformance check read the gate from the
   caller file, so both styles work.
+- One exemption to the runner rule: a file listed in `DOCKER_FILES` of `scripts/ci_conformance.py` (today only
+  `release-builder.yml`) builds a Docker image, and only a self-hosted runner with a Docker daemon can. Its job names
+  its own label (`docker-release`) instead of taking the selector's output, and that label is the only runner text the
+  check lets it hold — `vars.CI_RUNS_ON` anywhere else in the file is still drift.
 
 ## Checks
 
