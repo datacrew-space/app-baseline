@@ -24,23 +24,23 @@ permissions: {}
 jobs:
   runner:
     if: vars.PYPI_PUBLISH_ENABLED == 'true'
-    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@dcd9af1a0bbeb1461c2d3e9c9194715296655dd9
+    uses: datacrew-space/ci-workflows/.github/workflows/select-runner.yml@4107591b63a6fbbb32567773beed0ad3e0670d25
     permissions:
       contents: read
     with:
-      tooling-ref: dcd9af1a0bbeb1461c2d3e9c9194715296655dd9
+      tooling-ref: 4107591b63a6fbbb32567773beed0ad3e0670d25
       select-runs-on: ${{ vars.CI_RUNS_ON }}
       trusted-runs-on: ${{ vars.CI_RUNS_ON }}
       trusted-actors: ${{ vars.CI_TRUSTED_ACTORS || '[]' }}
 
   build:
     needs: runner
-    uses: datacrew-space/ci-workflows/.github/workflows/python-package.yml@dcd9af1a0bbeb1461c2d3e9c9194715296655dd9
+    uses: datacrew-space/ci-workflows/.github/workflows/python-package.yml@4107591b63a6fbbb32567773beed0ad3e0670d25
     permissions:
       contents: read
       checks: read
     with:
-      tooling-ref: dcd9af1a0bbeb1461c2d3e9c9194715296655dd9
+      tooling-ref: 4107591b63a6fbbb32567773beed0ad3e0670d25
       runs-on: ${{ needs.runner.outputs.runs-on }}
 
   # This job must stay in this file: PyPI does not accept a reusable workflow as the publisher.
@@ -55,6 +55,6 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: datacrew-space/ci-workflows/actions/publish-pypi@dcd9af1a0bbeb1461c2d3e9c9194715296655dd9
+      - uses: datacrew-space/ci-workflows/actions/publish-pypi@4107591b63a6fbbb32567773beed0ad3e0670d25
         with:
           artifact: ${{ needs.build.outputs.artifact }}
